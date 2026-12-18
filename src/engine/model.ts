@@ -1,0 +1,80 @@
+// Redline engine types. The engine is deterministic: no LLM decides impact.
+
+export type Kind =
+  | 'hazard' | 'goal' | 'fsr' | 'tsr' | 'swreq' | 'hwreq' | 'test' | 'change';
+
+export type Asil = 'QM' | 'A' | 'B' | 'C' | 'D';
+
+export const LEVEL: Record<Kind, number> = {
+  hazard: 0, goal: 1, fsr: 2, tsr: 3, swreq: 4, hwreq: 4, test: 5, change: -1,
+};
+
+export const LABEL_TO_KIND: Record<string, Kind> = {
+  'safety-hazard': 'hazard',
+  'safety-goal': 'goal',
+  'safety-fsr': 'fsr',
+  'safety-tsr': 'tsr',
+  'safety-swreq': 'swreq',
+  'safety-hwreq': 'hwreq',
+  'safety-test': 'test',
+  'safety-change': 'change',
+};
+
+export const ASIL_ORDER: Asil[] = ['QM', 'A', 'B', 'C', 'D'];
+
+export interface SafetyNode {
+  key: string;
+  kind: Kind;
+  summary: string;
+  asil?: Asil;            // only meaningful on goals; others inherit
+  files?: string[];       // swreq/hwreq: paths from the "Files:" list
+  owner?: string;         // display name or accountId of the assignee
+  lastResult?: string;    // tests: last result
+  url?: string;
+}
+
+export interface Decision {
+  id: string;
+  title: string;
+  url?: string;
+  excerpt?: string;       // the quoted line shown in the panel
+  linkedKeys: string[];   // issue keys this decision is linked to / mentions
+}
+
+/** One interface, two implementations (Teamwork Graph API, Jira/Confluence). */
+export interface GraphSource {
+  node(key: string): Promise<SafetyNode | null>;
+  neighbours(key: string): Promise<SafetyNode[]>;
+  /** Software/hardware requirements whose Files: list contains this path. */
+  requirementsForFile(path: string): Promise<SafetyNode[]>;
+  decisionsFor(keys: string[]): Promise<Decision[]>;
+}
+
+export type Role = 'owner' | 'safety-engineer' | 'safety-manager';
+
+export type ApprovalMatrix = Record<Asil | 'unknown', Role[]>;
+
+export interface Gap {
+  type: 'no-goal' | 'unverified' | 'not-in-safety-case';
+  key?: string;
+  file?: string;
+  message: string;
+}
+
+export interface ImpactResult {
+  input: { changeKey?: string; filePath?: string };
+  relevance: 'safety-relevant' | 'unknown' | 'not-in-safety-case';
+  highestAsil?: Asil;
+  start: SafetyNode[];
+  goals: SafetyNode[];
+  hazards: SafetyNode[];
+  affected: SafetyNode[];   // every visited requirement (levels 2-4), up and down
+  reverify: SafetyNode[];   // tests below the start set
+  decisions: Decision[];
+  signoffs: Role[];
+  owners: string[];
+  gaps: Gap[];
+  truncated: boolean;       // 500-node cap hit
+  visitedCount: number;
+  computedAt: string;
+}

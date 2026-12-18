@@ -1,0 +1,138 @@
+import {
+  ASIL_ORDER, Asil, ApprovalMatrix, Gap, GraphSource, ImpactResult, LEVEL, SafetyNode,
+} from './model';
+import { DEFAULT_MATRIX, requiredSignoffs } from './signoffs';
+
+export const NODE_CAP = 500;
+
+const isReq = (n: SafetyNode) => LEVEL[n.kind] >= 2 && LEVEL[n.kind] <= 4;
+const inCase = (n: SafetyNode) => n.kind !== 'change';
+const byKey = (a: SafetyNode, b: SafetyNode) => a.key.localeCompare(b.key, 'en', { numeric: true });
+
+export function maxAsil(asils: (Asil | undefined)[]): Asil | undefined {
+  let best = -1;
+  for (const a of asils) if (a) best = Math.max(best, ASIL_ORDER.indexOf(a));
+  return best < 0 ? undefined : ASIL_ORDER[best];
+}
+
+/** Caches neighbour lookups and enforces the node cap across the whole analysis. */
+class Explorer {
+  private adj = new Map<string, SafetyNode[]>();
+  readonly seen = new Map<string, SafetyNode>();
+  truncated = false;
+  constructor(private src: GraphSource, private cap: number) {}
+
+  remember(n: SafetyNode) {
+    if (!this.seen.has(n.key)) this.seen.set(n.key, n);
+  }
+
+  async neighbours(n: SafetyNode): Promise<SafetyNode[]> {
+    const cached = this.adj.get(n.key);
+    if (cached) return cached;
+    if (this.seen.size >= this.cap) { this.truncated = true; return []; }
+    const ns = (await this.src.neighbours(n.key)).filter(inCase);
+    this.adj.set(n.key, ns);
+    for (const m of ns) this.remember(m);
+    return ns;
+  }
+
+  /** BFS following only edges that go strictly up (lower level) or strictly down. */
+  async closure(start: SafetyNode[], dir: 'up' | 'down'): Promise<Map<string, SafetyNode>> {
+    const out = new Map<string, SafetyNode>();
+    const queue = [...start];
+    while (queue.length) {
+      const n = queue.shift()!;
+      for (const m of await this.neighbours(n)) {
+        const ok = dir === 'up' ? LEVEL[m.kind] < LEVEL[n.kind] : LEVEL[m.kind] > LEVEL[n.kind];
+        if (ok && !out.has(m.key)) { out.set(m.key, m); queue.push(m); }  // visited set = cycle guard
+      }
+    }
+    return out;
+  }
+}
+
+export interface AnalyzeOptions { matrix?: ApprovalMatrix; cap?: number; now?: () => Date }
+
+export async function analyze(
+  src: GraphSource,
+  input: { changeKey?: string; filePath?: string },
+  opts: AnalyzeOptions = {},
+): Promise<ImpactResult> {
+  const ex = new Explorer(src, opts.cap ?? NODE_CAP);
+  const gaps: Gap[] = [];
+  let start: SafetyNode[] = [];
+
+  if (input.changeKey) {
+    const change = await src.node(input.changeKey);
+    if (!change) throw new RedlineError('not-found', `Issue ${input.changeKey} was not found or Redline cannot read it.`);
+    ex.remember(change);
+    start = change.kind === 'change' ? await ex.neighbours(change) : [change];
+  } else if (input.filePath) {
+    start = (await src.requirementsForFile(input.filePath)).filter(inCase);
+    if (!start.length) {
+      gaps.push({ type: 'not-in-safety-case', file: input.filePath, message: `${input.filePath} is not in the safety case: no requirement lists it.` });
+    }
+  } else {
+    throw new RedlineError('bad-input', 'Give a change issue key or a file path.');
+  }
+  start.forEach((n) => ex.remember(n));
+  start.sort(byKey);
+
+  const up = await ex.closure(start, 'up');
+  const down = await ex.closure(start, 'down');
+  const all = new Map<string, SafetyNode>([...start.map((n) => [n.key, n] as const), ...up, ...down]);
+  const goals = [...all.values()].filter((n) => n.kind === 'goal').sort(byKey);
+  const hazards = [...all.values()].filter((n) => n.kind === 'hazard').sort(byKey);
+  const reverify = [...start, ...down.values()].filter((n) => n.kind === 'test')
+    .filter((n, i, a) => a.findIndex((m) => m.key === n.key) === i).sort(byKey);
+
+  // Gap: a start item with no path to any safety goal.
+  for (const s of start) {
+    if (s.kind === 'goal' || s.kind === 'hazard') continue;
+    const reach = await ex.closure([s], 'up');
+    if (![...reach.values()].some((n) => n.kind === 'goal')) {
+      gaps.push({ type: 'no-goal', key: s.key, message: `${s.key} has no path to any safety goal — manual review required.` });
+    }
+  }
+  // Gap: a requirement below the start set (or in it) with no test beneath it.
+  for (const r of [...start, ...down.values()].filter(isReq)) {
+    const below = await ex.closure([r], 'down');
+    if (![...below.values()].some((n) => n.kind === 'test')) {
+      if (!gaps.some((g) => g.type === 'unverified' && g.key === r.key)) {
+        gaps.push({ type: 'unverified', key: r.key, message: `${r.key} has no test — it is unverified.` });
+      }
+    }
+  }
+
+  const highestAsil = maxAsil(goals.map((g) => g.asil));
+  const relevance: ImpactResult['relevance'] = !start.length
+    ? 'not-in-safety-case'
+    : goals.length ? 'safety-relevant' : 'unknown';
+
+  const visitedKeys = [...all.keys()];
+  const decisions = visitedKeys.length ? await src.decisionsFor(visitedKeys) : [];
+
+  return {
+    input,
+    relevance,
+    highestAsil,
+    start,
+    goals,
+    hazards,
+    affected: [...all.values()].filter(isReq).sort(byKey),
+    reverify,
+    decisions: [...decisions].sort((a, b) => a.title.localeCompare(b.title)),
+    signoffs: relevance === 'not-in-safety-case' ? [] : requiredSignoffs(highestAsil, opts.matrix ?? DEFAULT_MATRIX),
+    owners: [...new Set(start.map((n) => n.owner).filter((o): o is string => !!o))],
+    gaps,
+    truncated: ex.truncated,
+    visitedCount: ex.seen.size,
+    computedAt: (opts.now ?? (() => new Date()))().toISOString(),
+  };
+}
+
+export class RedlineError extends Error {
+  constructor(public code: 'not-found' | 'bad-input' | 'forbidden' | 'source-down', message: string) {
+    super(message);
+  }
+}

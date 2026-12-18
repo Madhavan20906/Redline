@@ -1,0 +1,35 @@
+{
+  "name": "redline",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Redline — ISO 26262 change-impact gate for Jira, Rovo and MCP coding agents (Codegeist 2026)",
+  "scripts": {
+    "test": "jest --coverage",
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit -p ."
+  },
+  "jest": {
+    "preset": "ts-jest",
+    "testEnvironment": "node",
+    "roots": [
+      "<rootDir>/test"
+    ],
+    "collectCoverageFrom": [
+      "src/engine/**/*.ts"
+    ],
+    "coverageThreshold": {
+      "global": {
+        "lines": 85,
+        "branches": 80
+      }
+    }
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/node": "^26.6.12",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.15",
+    "typescript": "^5.9.3"
+  }
+}
