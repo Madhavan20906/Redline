@@ -1,0 +1,37 @@
+# Redline — Codegeist 2026. Every module and scope here was checked against developer.atlassian.com (Dec 18).
+modules:
+  jira:issuePanel:
+    - key: redline-panel
+      resource: panel
+      resolver:
+        function: panel-resolver
+      title: Redline
+      icon: resource:panel;icons/redline.svg
+      # no viewportSize: the panel resizes to its content
+  function:
+    - key: panel-resolver
+      handler: index.panelHandler
+
+resources:
+  - key: panel
+    path: static/panel/build
+
+permissions:
+  scopes:
+    - storage:app
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user                  # /rest/api/3/myself: the signer's display name
+    - read:confluence-content.all     # decision page bodies
+    - search:confluence               # CQL: label = "safety-decision"
+    - write:confluence-content        # page labels
+    - read:confluence-space.summary
+    - write:confluence-space          # create the REDLINE space for the sample (falls back if refused)
+    - read:space:confluence           # v2 spaces list
+    - read:page:confluence
+    - write:page:confluence           # v2 create/update the impact report
+
+app:
+  runtime:
+    name: nodejs24.x
+  id: ari:cloud:ecosystem::app/REPLACE-BY-forge-register

@@ -16,7 +16,12 @@ export interface Api {
 /** Resolver keys are defined in src/panel/resolver.ts. */
 async function forgeApi(): Promise<Api> {
   const { invoke, router } = await import('@forge/bridge');
-  const call = (key: string, payload: Record<string, unknown> = {}) => invoke<PanelData>(key, payload) as Promise<PanelData>;
+  // Resolvers return { error } instead of throwing, so the panel can show the real reason.
+  const call = async (key: string, payload: Record<string, unknown> = {}) => {
+    const res = (await invoke(key, payload)) as PanelData | { error: string };
+    if (res && typeof res === 'object' && 'error' in res) throw new Error(res.error);
+    return res as PanelData;
+  };
   return {
     load: () => call('load'),
     sign: (role) => call('sign', { role }),

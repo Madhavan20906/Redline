@@ -28,7 +28,8 @@ export interface SafetyNode {
   summary: string;
   asil?: Asil;            // only meaningful on goals; others inherit
   files?: string[];       // swreq/hwreq: paths from the "Files:" list
-  owner?: string;         // display name or accountId of the assignee
+  owner?: string;         // assignee display name
+  ownerId?: string;       // assignee accountId, for mentions
   lastResult?: string;    // tests: last result
   url?: string;
 }

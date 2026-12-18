@@ -7,7 +7,9 @@
   "scripts": {
     "test": "jest --coverage",
     "typecheck": "tsc --noEmit",
-    "lint": "tsc --noEmit -p ."
+    "lint": "tsc --noEmit -p .",
+    "build:panel": "npm --prefix static/panel run build",
+    "deploy": "npm run build:panel && forge deploy"
   },
   "jest": {
     "preset": "ts-jest",
@@ -33,5 +35,10 @@
     "jest": "^30.5.2",
     "ts-jest": "^29.4.15",
     "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@forge/api": "^8.6.1",
+    "@forge/kvs": "^2.1.5",
+    "@forge/resolver": "^2.0.2"
   }
 }

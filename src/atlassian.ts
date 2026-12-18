@@ -1,0 +1,76 @@
+// Write-side Jira and Confluence calls used by the review flow and the loader.
+import { route } from '@forge/api';
+import { Fetchers, HttpError } from './graph/client';
+
+async function ok<T>(res: { ok: boolean; status: number; json(): Promise<unknown>; text(): Promise<string> }, what: string): Promise<T> {
+  if (!res.ok) throw new HttpError(res.status, what, await res.text().catch(() => ''));
+  return res.status === 204 ? (undefined as T) : ((await res.json().catch(() => undefined)) as T);
+}
+const post = (body: unknown) => ({ method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
+const put = (body: unknown) => ({ ...post(body), method: 'PUT' });
+
+export function writer(f: Fetchers) {
+  return {
+    async myself() {
+      return ok<{ accountId: string; displayName: string }>(await f.requestJira(route`/rest/api/3/myself`), 'Reading your profile');
+    },
+    async siteUrl() {
+      return (await ok<{ baseUrl: string }>(await f.requestJira(route`/rest/api/3/serverInfo`), 'Reading site info')).baseUrl;
+    },
+    async comment(key: string, adf: unknown) {
+      await ok(await f.requestJira(route`/rest/api/3/issue/${key}/comment`, post({ body: adf })), `Commenting on ${key}`);
+    },
+    async addLabel(key: string, label: string) {
+      await ok(await f.requestJira(route`/rest/api/3/issue/${key}`, put({ update: { labels: [{ add: label }] } })), `Labelling ${key}`);
+    },
+    async issueTypeId(projectKey: string) {
+      const r = await ok<{ issueTypes?: { id: string; name: string; subtask?: boolean }[]; values?: { id: string; name: string; subtask?: boolean }[] }>(
+        await f.requestJira(route`/rest/api/3/issue/createmeta/${projectKey}/issuetypes`), `Reading issue types of ${projectKey}`);
+      const types = (r.issueTypes ?? r.values ?? []).filter((t) => !t.subtask);
+      const pick = types.find((t) => t.name === 'Task') ?? types[0];
+      if (!pick) throw new Error(`Project ${projectKey} has no issue type Redline can create.`);
+      return pick.id;
+    },
+    async createIssue(fields: Record<string, unknown>) {
+      return (await ok<{ key: string }>(await f.requestJira(route`/rest/api/3/issue`, post({ fields })), `Creating "${fields.summary}"`)).key;
+    },
+    async issueType(key: string) {
+      return (await ok<{ fields: { issuetype: { id: string; subtask?: boolean } } }>(
+        await f.requestJira(route`/rest/api/3/issue/${key}?fields=issuetype`), `Reading ${key}`)).fields.issuetype;
+    },
+    async link(a: string, b: string) {
+      await ok(await f.requestJira(route`/rest/api/3/issueLink`, post({ type: { name: 'Relates' }, inwardIssue: { key: a }, outwardIssue: { key: b } })), `Linking ${a} and ${b}`);
+    },
+    async remoteLink(key: string, url: string, title: string) {
+      await ok(await f.requestJira(route`/rest/api/3/issue/${key}/remotelink`, post({ object: { url, title } })), `Linking ${key} to ${title}`);
+    },
+    /** The REDLINE space if it exists, else create it, else the first space this user can see. */
+    async space(): Promise<{ id: string; key: string }> {
+      const find = async (q: URLSearchParams) =>
+        (await ok<{ results: { id: string; key: string }[] }>(await f.requestConfluence(route`/wiki/api/v2/spaces?${q}`), 'Listing Confluence spaces')).results[0];
+      const existing = await find(new URLSearchParams({ keys: 'REDLINE' }));
+      if (existing) return existing;
+      try {
+        await ok(await f.requestConfluence(route`/wiki/rest/api/space`, post({ key: 'REDLINE', name: 'Redline Safety', description: { plain: { value: 'Safety decisions and Redline impact reports.', representation: 'plain' } } })), 'Creating the REDLINE space');
+        const made = await find(new URLSearchParams({ keys: 'REDLINE' }));
+        if (made) return made;
+      } catch { /* no permission to create spaces: fall back to any space */ }
+      const any = await find(new URLSearchParams({ limit: '1', type: 'global' }));
+      if (!any) throw new Error('Redline needs a Confluence space it can write to. Create one, then try again.');
+      return any;
+    },
+    async createPage(spaceId: string, title: string, storage: string) {
+      const r = await ok<{ id: string; _links?: { webui?: string; base?: string } }>(await f.requestConfluence(route`/wiki/api/v2/pages`,
+        post({ spaceId, status: 'current', title, body: { representation: 'storage', value: storage } })), `Creating page "${title}"`);
+      return { id: r.id, webui: r._links?.webui };
+    },
+    async updatePage(id: string, title: string, storage: string, version: number) {
+      await ok(await f.requestConfluence(route`/wiki/api/v2/pages/${id}`,
+        put({ id, status: 'current', title, body: { representation: 'storage', value: storage }, version: { number: version, message: 'Updated by Redline' } })), `Updating page "${title}"`);
+    },
+    async labelPage(id: string, label: string) {
+      await ok(await f.requestConfluence(route`/wiki/rest/api/content/${id}/label`, post([{ prefix: 'global', name: label }])), `Labelling page ${id}`);
+    },
+  };
+}
+export type Writer = ReturnType<typeof writer>;

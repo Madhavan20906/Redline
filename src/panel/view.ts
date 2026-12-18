@@ -51,7 +51,8 @@ export function gate(d: PanelData): Gate {
   const missingRoles = requiredRoles(d).filter((r) => !signed.has(r));
   const reasons: string[] = [];
   if (d.result.relevance === 'not-in-safety-case') reasons.push('This work item is not in the safety case.');
-  if (missingRoles.length) reasons.push(`Waiting for ${missingRoles.map((r) => ROLE_LABEL[r].toLowerCase()).join(' and ')} sign-off.`);
+  const names = missingRoles.map((r) => ROLE_LABEL[r].toLowerCase());
+  if (names.length) reasons.push(`Waiting for ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]} sign-off.`);
   if (!d.decisionsReadable) reasons.push('Past decisions could not be checked.');
   const unreviewed = d.result.decisions.filter((x) => !d.verdicts[x.id]);
   if (unreviewed.length) reasons.push(`Mark ${unreviewed.map((x) => x.title.split(' ')[0]).join(', ')} as a conflict or not.`);

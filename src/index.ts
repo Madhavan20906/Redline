@@ -1,0 +1,58 @@
+// Forge entry points. Resolver keys match static/panel/src/api.ts.
+import api from '@forge/api';
+import Resolver from '@forge/resolver';
+import { RedlineError } from './engine/walk';
+import { forgeClient, HttpError } from './graph/client';
+import { JiraGraph } from './graph/jira';
+import { writer } from './atlassian';
+import { store } from './store';
+import * as svc from './service';
+import type { Deps } from './service';
+
+type Ctx = { accountId?: string; extension?: { issue?: { key?: string }; project?: { key?: string } } };
+
+async function deps(): Promise<Deps> {
+  const f = api.asUser();          // act as the person using the panel: their permissions, their name
+  const w = writer(f);
+  const [me, site] = await Promise.all([w.myself(), w.siteUrl()]);
+  return { graph: new JiraGraph(forgeClient(f), site), store, writer: w, me: { accountId: me.accountId, name: me.displayName }, site, source: 'jira' };
+}
+
+/** Errors become a message the panel can show; nothing is half-recorded silently. */
+export function explain(e: unknown): string {
+  if (e instanceof RedlineError) return e.message;
+  if (e instanceof HttpError) {
+    if (e.status === 401 || e.status === 403) return `${e.what} was refused (${e.status}). Redline acts with your permissions: check you can see this project and the Confluence space, then try again.`;
+    if (e.status === 404) return `${e.what}: not found. It may have been deleted or moved.`;
+    return e.message;
+  }
+  return e instanceof Error ? e.message : String(e);
+}
+
+const resolver = new Resolver();
+function action(name: string, run: (d: Deps, issueKey: string, payload: Record<string, unknown>, ctx: Ctx) => Promise<unknown>) {
+  resolver.define(name, async ({ payload, context }) => {
+    const ctx = context as Ctx;
+    const issueKey = ctx.extension?.issue?.key;
+    try {
+      if (!issueKey) throw new RedlineError('bad-input', 'Open Redline from a Jira work item.');
+      return await run(await deps(), issueKey, (payload ?? {}) as Record<string, unknown>, ctx);
+    } catch (e) {
+      console.error(`redline ${name} failed`, e);
+      return { error: explain(e) };
+    }
+  });
+}
+
+action('load', (d, k) => svc.buildPanel(d, k));
+action('sign', (d, k, p) => svc.sign(d, k, p.role));
+action('verdict', (d, k, p) => svc.verdict(d, k, p.decisionId, p.verdict));
+action('approve', (d, k) => svc.approve(d, k));
+action('sendReview', (d, k) => svc.sendReview(d, k));
+action('loadSample', (d, k, _p, ctx) => {
+  const projectKey = ctx.extension?.project?.key ?? k.split('-')[0];
+  return svc.loadSample(d, k, projectKey);
+});
+action('dismissOnboarding', (d, k) => svc.dismissOnboarding(d, k));
+
+export const panelHandler = resolver.getDefinitions();
