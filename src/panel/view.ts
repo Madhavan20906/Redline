@@ -1,0 +1,71 @@
+// The panel's data contract: built by the resolver, rendered by static/panel. Pure, no Forge imports.
+import { ImpactResult, LEVEL, Role, SafetyNode } from '../engine/model';
+import { ROLE_LABEL, Signature } from '../engine/signoffs';
+
+export interface Person { accountId: string; name: string }
+export type Verdict = 'conflict' | 'no-conflict';
+
+export interface PanelData {
+  issueKey: string;
+  me: Person;
+  onboarding: { show: boolean; sampleLoaded: boolean; sampleChangeKey?: string; reviewSent: boolean };
+  result: ImpactResult;
+  signatures: Signature[];
+  verdicts: Record<string, { verdict: Verdict; by: string; at: string }>;
+  source: 'teamwork-graph' | 'jira';
+  sourceNote?: string;              // e.g. why the Teamwork Graph was not used
+  decisionsReadable: boolean;       // false: Confluence could not be read → approval blocked
+  review?: { at: string; reportUrl?: string };
+  approval?: { by: string; at: string };
+}
+
+export interface SignoffRow { role: Role; label: string; detail: string; assignee?: string; signed?: Signature }
+
+export function signoffRows(d: PanelData): SignoffRow[] {
+  const startKeys = d.result.start.map((n) => n.key).join(', ');
+  return requiredRoles(d).map((role) => ({
+    role,
+    label: ROLE_LABEL[role],
+    assignee: role === 'owner' && d.result.owners.length ? d.result.owners.join(', ') : undefined,
+    detail: role === 'owner'
+      ? `Owner of ${startKeys}`
+      : role === 'safety-manager' && d.result.truncated && !d.result.signoffs.includes(role)
+        ? 'Required: the walk hit the 500-item limit'
+        : `Any ${ROLE_LABEL[role].toLowerCase()}`,
+    signed: d.signatures.find((s) => s.role === role),
+  }));
+}
+
+/** Truncated results always need a safety manager, whatever the ASIL. */
+export function requiredRoles(d: PanelData): Role[] {
+  const roles = [...d.result.signoffs];
+  if (d.result.truncated && !roles.includes('safety-manager')) roles.push('safety-manager');
+  return roles;
+}
+
+export interface Gate { canApprove: boolean; missingRoles: Role[]; reasons: string[] }
+
+/** The approval gate. People approve; nothing here signs or approves on anyone's behalf. */
+export function gate(d: PanelData): Gate {
+  const signed = new Set(d.signatures.map((s) => s.role));
+  const missingRoles = requiredRoles(d).filter((r) => !signed.has(r));
+  const reasons: string[] = [];
+  if (d.result.relevance === 'not-in-safety-case') reasons.push('This work item is not in the safety case.');
+  if (missingRoles.length) reasons.push(`Waiting for ${missingRoles.map((r) => ROLE_LABEL[r].toLowerCase()).join(' and ')} sign-off.`);
+  if (!d.decisionsReadable) reasons.push('Past decisions could not be checked.');
+  const unreviewed = d.result.decisions.filter((x) => !d.verdicts[x.id]);
+  if (unreviewed.length) reasons.push(`Mark ${unreviewed.map((x) => x.title.split(' ')[0]).join(', ')} as a conflict or not.`);
+  if (d.approval) reasons.push('Already approved.');
+  return { canApprove: reasons.length === 0, missingRoles, reasons };
+}
+
+export interface TreeRow { node: SafetyNode; depth: number; changed: boolean }
+
+/** Hazard → goal → FSR → TSR → SW/HW, ordered by level then key; tests are listed separately. */
+export function impactTree(r: ImpactResult): TreeRow[] {
+  const startKeys = new Set(r.start.map((n) => n.key));
+  const nodes = [...r.hazards, ...r.goals, ...r.affected]
+    .filter((n, i, a) => a.findIndex((m) => m.key === n.key) === i);
+  nodes.sort((a, b) => LEVEL[a.kind] - LEVEL[b.kind] || a.key.localeCompare(b.key, 'en', { numeric: true }));
+  return nodes.map((node) => ({ node, depth: LEVEL[node.kind], changed: startKeys.has(node.key) }));
+}

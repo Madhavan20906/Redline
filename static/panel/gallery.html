@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- Dev only (not part of the build): every panel state side by side. ?theme=dark&w=440 -->
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Redline panel states</title>
+<style>
+  body { margin: 0; padding: 16px; font: 12px/1.4 ui-monospace, monospace; background: #8590A2; }
+  .grid { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+  iframe { border: 0; background: white; display: block; }
+</style>
+</head>
+<body>
+<div class="grid" id="g"></div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const theme = q.get('theme') ?? 'light', w = q.get('w') ?? '440', h = q.get('h') ?? '1500';
+  const states = (q.get('states') ?? 'impact,ready,approved,gap,not-in-case,partial,limit,first-run,error,loading').split(',');
+  for (const s of states) {
+    const f = document.createElement('figure');
+    f.innerHTML = `<figcaption>${s}</figcaption><iframe title="${s}" src="/?state=${s}&theme=${theme}" width="${w}" height="${h}"></iframe>`;
+    document.getElementById('g').append(f);
+  }
+</script>
+</body>
+</html>

@@ -38,6 +38,7 @@ export interface Decision {
   title: string;
   url?: string;
   excerpt?: string;       // the quoted line shown in the panel
+  date?: string;          // ISO date the decision was made
   linkedKeys: string[];   // issue keys this decision is linked to / mentions
 }
 
