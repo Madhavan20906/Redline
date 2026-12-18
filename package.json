@@ -16,7 +16,9 @@
       "<rootDir>/test"
     ],
     "collectCoverageFrom": [
-      "src/engine/**/*.ts"
+      "src/engine/**/*.ts",
+      "src/report/**/*.ts",
+      "src/panel/view.ts"
     ],
     "coverageThreshold": {
       "global": {
