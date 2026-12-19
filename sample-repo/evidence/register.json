@@ -1,0 +1,51 @@
+{
+  "schema": "redline-evidence/1",
+  "source": "Redline sample HIL lab (fictional)",
+  "note": "Invented sample data for the Redline demo. Not from a real product, lab or supplier.",
+  "records": [
+    {
+      "id": "EV-HIL-0412",
+      "title": "HIL run 0412: charge cutoff at 4.20 V, 200 cycles",
+      "kind": "verification-record",
+      "result": "passed",
+      "revision": "r3",
+      "date": "2026-11-28T09:30:00Z",
+      "files": ["src/charge/cutoff.c"],
+      "summary": "Cutoff triggered at 4.198-4.204 V on all 96 cells across 200 charge cycles; worst-case latency 71 ms (limit 100 ms). Bench: HIL-2, firmware 3.8.1.",
+      "doc": "EV-HIL-0412.md"
+    },
+    {
+      "id": "EV-DS-CELL-07",
+      "title": "Cell datasheet extract: maximum charge voltage 4.25 V",
+      "kind": "supplier-evidence",
+      "result": "reference",
+      "revision": "v2.1",
+      "date": "2026-03-04T12:00:00Z",
+      "files": ["src/charge/cutoff.c"],
+      "summary": "Cell maker's absolute maximum charge voltage is 4.25 V; the 50 mV margin in decision D-1 is taken from this limit.",
+      "doc": "EV-DS-CELL-07.md"
+    },
+    {
+      "id": "EV-SIL-0098",
+      "title": "SIL run 0098: SOC Kalman fallback on NN fault injection",
+      "kind": "verification-record",
+      "result": "passed",
+      "revision": "r1",
+      "date": "2026-10-15T14:10:00Z",
+      "files": ["src/soc/supervisor.c"],
+      "summary": "Injected 40 neural-network faults; supervisor switched to the Kalman estimate within 2 cycles every time, SOC error stayed under 3%.",
+      "doc": "EV-SIL-0098.md"
+    },
+    {
+      "id": "EV-REV-BAL-02",
+      "title": "Review note: balancing threshold has no traced safety requirement",
+      "kind": "review-finding",
+      "result": "open",
+      "revision": "r1",
+      "date": "2026-12-01T08:00:00Z",
+      "files": ["src/balance/threshold.c"],
+      "summary": "Design review found the balancing threshold logic has no technical safety requirement above it and no test below it. Needs a trace or a documented QM rationale.",
+      "doc": "EV-REV-BAL-02.md"
+    }
+  ]
+}

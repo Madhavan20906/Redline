@@ -69,6 +69,41 @@ modules:
         - find-safety-gaps
         - publish-impact-report
 
+  graph:connector:
+    - key: redline-evidence
+      name: Redline safety evidence
+      capabilities:
+        replicatesPermissions: false # only public registers are accepted, so workspace-wide matches the source
+        syncFidelity: mirror
+        supportsIncrementalSync: false
+      icons:
+        light: resource:panel;icons/redline.svg
+        dark: resource:panel;icons/redline.svg
+      objectTypes:
+        - atlassian:document
+      orchestration:
+        taskRunner:
+          function: twg-task-fn
+      datasource:
+        formConfiguration:
+          form:
+            - key: register
+              type: header
+              title: Safety evidence register
+              description: >
+                The raw URL of a public evidence register (JSON) in a Git repository. Redline links each record to the
+                Jira requirements and tests that cover its code files. Example:
+                https://raw.githubusercontent.com/Madhavan20906/Redline/main/sample-repo/evidence/register.json
+              properties:
+                - key: registerUrl
+                  label: Register URL
+                  type: string
+                  isRequired: true
+          validateConnection:
+            function: twg-validate-fn
+        onConnectionChange:
+          function: twg-change-fn
+
   rovo:agentConnector:
     - key: redline-reviewer
       name: Redline Reviewer
@@ -185,6 +220,13 @@ modules:
           description: The change work item's key, for example KAN-16. Leave empty to use the work item the person is viewing.
 
   function:
+    - key: twg-validate-fn
+      handler: index.validateConnection
+    - key: twg-change-fn
+      handler: index.onConnectionChange
+    - key: twg-task-fn
+      handler: index.taskRunner
+      timeoutSeconds: 900
     - key: panel-resolver
       handler: index.panelHandler
     - key: analyze-impact-fn
@@ -213,6 +255,10 @@ resources:
     path: static/panel/build
 
 permissions:
+  external:
+    fetch:
+      backend:
+        - address: https://raw.githubusercontent.com # evidence register (public files only)
   scopes:
     - storage:app
     - read:jira-work
@@ -227,6 +273,9 @@ permissions:
     - read:page:confluence
     - write:page:confluence # v2 create/update the impact report
     - read:app-user-token # Redline Reviewer reads as the assigning user
+    - read:object:jira # Teamwork Graph connector: ingest evidence documents
+    - write:object:jira
+    - delete:object:jira # mirror fidelity: remove records that left the register
     - read:app-system-token # and posts its review comment as Redline
 
 app:

@@ -80,3 +80,6 @@ export const publishImpactReport = rovoAction('publish-impact-report', rovo.publ
 export const getSafetyContext = rovoAction('get_safety_context', rovo.getSafetyContext);
 export const checkChange = rovoAction('check_change', rovo.checkChange);
 export const openChangeRequest = rovoAction('open_change_request', rovo.openChangeRequest);
+
+// Teamwork Graph connector: external safety evidence → documents linked to Jira work items.
+export { validateConnection, onConnectionChange, taskRunner } from './connector';
