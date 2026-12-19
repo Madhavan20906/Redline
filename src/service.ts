@@ -13,6 +13,7 @@ import { compare, describe, snapshot } from './engine/assessment';
 import { DEFAULT_POLICY, mayHold, RoleMap, SAMPLE_POLICY, SafetyPolicy } from './engine/policy';
 import { ROLE_LABEL } from './engine/signoffs';
 import type { AuditEntry } from './store';
+import type { GraphEvidenceResult } from './connector/readback';
 import { checkEvidenceUrl, evidenceKey, LoadedSource, parseAlm, parseJUnit, resolveEvidence } from './engine/evidence';
 
 /** Fetch and parse each policy evidence source; a source that fails is recorded, never skipped silently. */
@@ -38,6 +39,7 @@ export interface Deps {
   source?: 'teamwork-graph' | 'jira';
   sourceNote?: string;
   fetchText?: (url: string) => Promise<string>;   // external evidence; absent = sources report UNAVAILABLE
+  graphEvidence?: (keys: string[]) => Promise<GraphEvidenceResult>;   // Teamwork Graph read-back (Forge only)
 }
 
 const ROLES: Role[] = ['owner', 'safety-engineer', 'safety-manager'];
@@ -63,6 +65,10 @@ export async function buildPanel(d: Deps, issueKey: string, saved?: ReviewState)
   const [result, sources] = await Promise.all([analyze(d.graph, { changeKey: issueKey }, { matrix: policy.matrix }), loadEvidence(d, policy)]);
   const evidence = resolveEvidence(result.reverify, sources, new Date(result.computedAt), policy.evidence?.maxAgeDays ?? 0);
   if (evidence) result.evidence = evidence;
+  const reviewKeys = [...new Set([...result.start, ...result.goals, ...result.affected, ...result.reverify].map((n) => n.key))];
+  const graphEvidence = d.graphEvidence && reviewKeys.length
+    ? await d.graphEvidence(reviewKeys).catch((e: Error): GraphEvidenceResult => ({ records: [], checked: 0, connections: 0, error: `Teamwork Graph read failed: ${e.message}` }))
+    : undefined;
   const [s, ob, sample] = await Promise.all([saved ?? d.store.review(issueKey), d.store.onboarding(d.me.accountId), d.store.sample()]);
   const base: PanelData = {
     issueKey, me: d.me,
@@ -73,6 +79,7 @@ export async function buildPanel(d: Deps, issueKey: string, saved?: ReviewState)
     review: s.review ? { at: s.review.at, reportUrl: s.review.reportUrl } : undefined,
     policy: { id: policy.id, version: policy.version, name: policy.name, separateRoles: policy.separateRoles, independent: policy.independent },
     roleMap: roleMap ? { version: roleMap.version, by: roleMap.by, at: roleMap.at, note: roleMap.note } : null,
+    ...(graphEvidence ? { graphEvidence } : {}),
   };
   const assessment = snapshot(result, requiredRoles(base), { policy: `${policy.id}@${policy.version}`, roles: `v${roleMap?.version ?? 'none'}`, evidence: evidenceKey(evidence) });
   // Only signatures and approvals given against this exact assessment count: changed evidence voids them.

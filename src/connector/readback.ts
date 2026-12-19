@@ -1,0 +1,45 @@
+// Read evidence back OUT of the Teamwork Graph during a review: data the connector put in comes back as
+// "EV-HIL-0412 covers BS-11, BS-14". The graph is the source here (deleted or re-linked records follow it);
+// the register file is not re-read.
+import { kvs, WhereConditions } from '@forge/kvs';
+import { graph } from '@forge/teamwork-graph';
+
+export interface GraphEvidence { id: string; title: string; url?: string; covers: string[]; labels: string[]; updatedAt?: string; connectionId: string }
+export interface GraphEvidenceResult { records: GraphEvidence[]; checked: number; connections: number; error?: string }
+
+interface StoredObject {
+  id?: string; displayName?: string; url?: string; lastUpdatedAt?: string;
+  associations?: { set?: { associationType?: string; values?: string[] }[] };
+  'atlassian:document'?: { labels?: string[] };
+}
+
+export const READ_CAP = 100;   // objects read per review, across connections
+
+/** Pure: objects read from the graph that are associated with any of the review's work items. */
+export function matchGraphEvidence(objects: { connectionId: string; object: StoredObject }[], keys: string[]): GraphEvidence[] {
+  const want = new Set(keys.map((k) => k.toUpperCase()));
+  const out: GraphEvidence[] = [];
+  for (const { connectionId, object: o } of objects) {
+    const linked = (o.associations?.set ?? []).filter((a) => a.associationType === 'issueIdOrKeys').flatMap((a) => a.values ?? []);
+    const covers = linked.filter((k) => want.has(k.toUpperCase()));
+    if (!o.id || !covers.length) continue;
+    out.push({ id: o.id, title: (o.displayName ?? o.id).replace(new RegExp(`^${o.id}:\\s*`), ''), url: o.url, covers: [...new Set(covers)].sort(),
+      labels: (o['atlassian:document']?.labels ?? []).filter((l) => l !== 'redline-evidence'), updatedAt: o.lastUpdatedAt, connectionId });
+  }
+  return out.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** Every connection's ingested ids (from the connector's own state), each object read back from the graph. */
+export async function readGraphEvidence(keys: string[]): Promise<GraphEvidenceResult> {
+  const conns = (await kvs.query().where('key', WhereConditions.beginsWith('twg:')).limit(20).getMany<{ ids?: string[] }>()).results;
+  const wanted = conns.flatMap((c) => (c.value.ids ?? []).map((id) => ({ connectionId: c.key.slice(4), id }))).slice(0, READ_CAP);
+  const read: { connectionId: string; object: StoredObject }[] = [];
+  const failed: string[] = [];
+  await Promise.all(wanted.map(async (w) => {
+    const r = await graph.getObjectByExternalId({ objectType: 'atlassian:document', externalId: w.id, connectionId: w.connectionId });
+    if (r.success && r.object) read.push({ connectionId: w.connectionId, object: r.object as StoredObject });
+    else if (!r.success) failed.push(w.id);
+  }));
+  return { records: matchGraphEvidence(read, keys), checked: wanted.length, connections: conns.length,
+    ...(failed.length ? { error: `${failed.length} of ${wanted.length} evidence objects could not be read from the Teamwork Graph.` } : {}) };
+}

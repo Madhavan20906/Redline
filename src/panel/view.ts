@@ -23,6 +23,7 @@ export interface PanelData {
   policy?: { id: string; version: number; name: string; separateRoles: boolean; independent?: Role[] };
   roleMap?: { version: number; by: string; at: string; note?: string } | null;   // null: nobody is mapped, so nobody can sign
   invalidated?: { signatures: number; approval: boolean; changes: string[] };   // evidence changed since people signed
+  graphEvidence?: import('../connector/readback').GraphEvidenceResult;          // evidence read back from the Teamwork Graph
 }
 
 export interface SignoffRow { role: Role; label: string; detail: string; assignee?: string; signed?: Signature }

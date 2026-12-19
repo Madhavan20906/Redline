@@ -26,6 +26,7 @@ export interface PatchAssessment {
   findings: string[];            // everything that forces REQUIRES_REVIEW, each with its reason
   map?: { revision: string; reviewedAt: string; ageDays: number; stale: boolean };
   baseRevision?: string;
+  evidence?: { id: string; title: string; covers: string[]; labels: string[]; url?: string }[];   // read back from the Teamwork Graph
 }
 
 const max = (xs: (Asil | undefined)[]) => xs.reduce<Asil | undefined>((m, a) => (a && (!m || ASIL_ORDER.indexOf(a) > ASIL_ORDER.indexOf(m)) ? a : m), undefined);
@@ -73,6 +74,8 @@ export async function assessPatch(d: Deps, p: PatchPayload, now = new Date()): P
   const decisionsById = new Map<string, Decision>();
   for (const r of results) for (const x of [...r.decisions, ...(r.history ?? [])]) decisionsById.set(x.id, x);
   const { decisions, history } = triage([...decisionsById.values()], parseProposals(typeof p.description === 'string' ? p.description : ''));
+  const keys = [...new Set([...reqKeys, ...tests.map((t) => t.key)])];
+  const ev = d.graphEvidence && keys.length ? await d.graphEvidence(keys).catch(() => undefined) : undefined;
   const asil = results.length ? max(goals.map((g: SafetyNode) => g.asil)) ?? 'unknown' : null;
   const relevant = results.length > 0 || findings.length > 0;
   const verdict: Verdict = !relevant ? 'NOT_IN_SAFETY_CASE' : findings.length ? 'REQUIRES_REVIEW' : 'CHANGE_REQUEST_REQUIRED';
@@ -83,6 +86,7 @@ export async function assessPatch(d: Deps, p: PatchPayload, now = new Date()): P
     history: history.map((x) => x.title.split(' ')[0]),
     signoffs: relevant ? requiredSignoffs(asil === null || asil === 'unknown' ? undefined : asil, policy.matrix).map((r) => ROLE_LABEL[r]) : [],
     findings: [...new Set(findings)], map: mapInfo, baseRevision: base,
+    ...(ev ? { evidence: ev.records.map((e) => ({ id: e.id, title: e.title, covers: e.covers, labels: e.labels, url: e.url })) } : {}),
   };
 }
 
@@ -101,6 +105,7 @@ export async function checkPatch(d: Deps, p: PatchPayload): Promise<string> {
   if (a.goals.length) lines.push(`Reaches safety goal${a.goals.length > 1 ? 's' : ''} ${list(a.goals)}${a.hazards.length ? `, hazard${a.hazards.length > 1 ? 's' : ''} ${list(a.hazards)}` : ''}.`);
   if (a.tests.length) lines.push(`Tests to re-run: ${a.tests.map((t) => `${t.key}${t.lastResult ? ` (last: ${t.lastResult})` : ''}`).join(', ')}.`);
   for (const x of a.decisions) lines.push(`Decision ${x.ref}: ${x.priority} priority. ${x.reason ?? ''} A person must confirm or dismiss it.`);
+  if (a.evidence?.length) lines.push(`Existing evidence in the Teamwork Graph for this code: ${a.evidence.map((e) => `${e.id} "${e.title}" (covers ${e.covers.join(', ')})`).join('; ')}. It predates this change, so it does not verify it.`);
   if (a.history.length) lines.push(`History, not conflicts: ${a.history.join(', ')} (superseded).`);
   if (a.signoffs.length) lines.push(`Sign-offs needed: ${list(a.signoffs.map((s) => s.toLowerCase()))}.`);
   if (a.findings.length) lines.push('Findings:', ...a.findings.map((f) => `- ${f}`));

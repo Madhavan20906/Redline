@@ -178,8 +178,9 @@ export async function releaseReadiness(d: Deps, p: ActionPayload): Promise<strin
   if (confirmed.length) blockers.push(`Confirmed conflict with ${list(confirmed.map((x) => x.title.split(' ')[0]))}: the change contradicts an accepted decision; resolve it before release.`);
   if (untested.length) blockers.push(`No ${r.evidence ? 'fresh passing external result' : 'passing result recorded'} for ${list(untested.map((t) => t.key))}. Re-run before release.`);
   out.push(blockers.length ? `Blockers:\n${blockers.map((b) => `- ${b}`).join('\n')}` : 'No blockers recorded. A person still has to approve in the panel.');
+  out.push(graphEvidenceLine(panel));
   out.push(PEOPLE_SIGN);
-  out.push(`Data: ${JSON.stringify({ schema: 'redline-readiness/1', issueKey: key, status, assessment: panel.assessment?.id, blockers,
+  out.push(`Data: ${JSON.stringify({ schema: 'redline-readiness/1', graphEvidence: panel.graphEvidence?.records.map((e) => ({ id: e.id, covers: e.covers })) ?? null, issueKey: key, status, assessment: panel.assessment?.id, blockers,
     missingRoles: g.missingRoles, unreviewedDecisions: unreviewed.map((x) => x.title.split(' ')[0]), invalidated: panel.invalidated ?? null })}`);
   return out.join('\n');
 }
@@ -204,6 +205,17 @@ export async function investigateDecisions(d: Deps, p: ActionPayload): Promise<s
 }
 
 /** The trace from hazard down to code and tests, with how each item was reached. */
+/** Evidence read back from the Teamwork Graph: what the connector ingested, as linked there now. */
+function graphEvidenceLine(panel: PanelData): string {
+  const g = panel.graphEvidence;
+  if (!g) return 'Evidence in the Teamwork Graph: not read here.';
+  if (!g.connections) return 'Evidence in the Teamwork Graph: no Redline evidence connector is connected on this site.';
+  const found = g.records.length
+    ? g.records.map((e) => `${e.id} "${e.title}" covers ${e.covers.join(', ')}${e.labels.length ? ` [${e.labels.join(', ')}]` : ''}${e.url ? ` ${e.url}` : ''}`).join('; ')
+    : `none of the ${g.checked} ingested records is linked to these items`;
+  return `Evidence in the Teamwork Graph (read back during this review): ${found}.${g.error ? ` ${g.error}` : ''}`;
+}
+
 export async function traceabilityChain(d: Deps, p: ActionPayload): Promise<string> {
   const key = issueKeyOf(p);
   const panel = await buildPanel(d, key);
@@ -219,6 +231,7 @@ export async function traceabilityChain(d: Deps, p: ActionPayload): Promise<stri
       + `${n.files?.length ? ` Code: ${n.files.join(', ')} (from its "Files:" line).` : ''}${n.lastResult ? ` Last result: ${n.lastResult}.` : ''}${n.url ? ` ${n.url}` : ''}`);
   }
   if (r.gaps.length) out.push(`Missing links: ${r.gaps.map((g) => g.message).join(' ')}`);
+  out.push(graphEvidenceLine(panel));
   if (r.truncated) out.push('The walk hit the 500-item limit; the chain may be incomplete.');
   return out.join('\n');
 }

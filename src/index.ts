@@ -7,6 +7,7 @@ import { JiraGraph } from './graph/jira';
 import { writer } from './atlassian';
 import { store } from './store';
 import * as svc from './service';
+import { readGraphEvidence } from './connector/readback';
 import * as admin from './admin';
 import * as rovo from './agent/actions';
 import * as patch from './agent/patch';
@@ -19,7 +20,7 @@ async function deps(): Promise<Deps> {
   const f = api.asUser();          // act as the person using the panel: their permissions, their name
   const w = writer(f);
   const [me, site] = await Promise.all([w.myself(), w.siteUrl()]);
-  return { graph: new JiraGraph(forgeClient(f), site), store, writer: w, me: { accountId: me.accountId, name: me.displayName }, site, source: 'jira',
+  return { graph: new JiraGraph(forgeClient(f), site), store, writer: w, me: { accountId: me.accountId, name: me.displayName }, site, source: 'jira', graphEvidence: readGraphEvidence,
     fetchText: async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); } };
 }
 

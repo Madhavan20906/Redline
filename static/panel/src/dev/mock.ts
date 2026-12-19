@@ -56,6 +56,10 @@ export function mockApi(): Api {
       source: state === 'limit' ? 'jira' : 'teamwork-graph',
       sourceNote: state === 'limit' ? 'The Teamwork Graph didn\'t answer, so Redline read Jira links and searched Confluence instead. Same rules, same result.' : undefined,
       decisionsReadable: state !== 'partial',
+      graphEvidence: state === 'no-evidence' ? undefined : { connections: 1, checked: 4, records: [
+        { id: 'EV-HIL-0412', title: 'HIL run 0412: charge cutoff at 4.20 V, 200 cycles', covers: ['SW-1', 'T-1'], labels: ['verification-record', 'passed'], connectionId: 'c1', url: '#' },
+        { id: 'EV-DS-CELL-07', title: 'Cell datasheet extract: maximum charge voltage 4.25 V', covers: ['SW-1'], labels: ['supplier-evidence', 'reference'], connectionId: 'c1', url: '#' },
+      ] },
       review: state === 'impact' || state === 'ready' || state === 'approved' ? { at: now, reportUrl: '#report' } : undefined,
     };
     if (state === 'ready' || state === 'approved') {

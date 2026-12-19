@@ -325,6 +325,26 @@ function Impact({ d, busy, act, open, openUrl }: { d: PanelData; busy: Busy; act
         {!!r.history?.length && <p className="meta">History, not conflicts: {r.history.map((x) => `${decisionRef(x.title)} (superseded)`).join(', ')}</p>}
       </Section>
 
+      {d.graphEvidence && (
+        <Section title="Evidence in Teamwork Graph" count={d.graphEvidence.records.length} open={!settled} aside="read back during this review">
+          {!d.graphEvidence.connections ? <p className="muted">No Redline evidence connector is connected on this site. An admin connects it in Atlassian Administration → Connectors.</p>
+            : d.graphEvidence.records.length === 0 ? <p className="muted">None of the {d.graphEvidence.checked} evidence records in the graph is linked to these items.</p> : (
+            <ul className="rows">
+              {d.graphEvidence.records.map((e) => (
+                <li key={`${e.connectionId}-${e.id}`} className="row ev-row">
+                  <code className="path">{e.id}</code>
+                  <div className="grow">
+                    <span>{e.url ? <a href={e.url} target="_blank" rel="noreferrer">{e.title}</a> : e.title}</span>
+                    <span className="meta ev-detail">Covers {e.covers.join(', ')}{e.labels.length ? ` · ${e.labels.join(' · ')}` : ''}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {d.graphEvidence.error && <p className="meta">{d.graphEvidence.error}</p>}
+        </Section>
+      )}
+
       <Section title="Tests to re-run" count={r.reverify.length} open={!settled}
         summary={settled ? r.reverify.map((t) => t.key).join(', ') || 'none' : undefined}>
         {r.reverify.length === 0 ? <p className="muted">No test sits below the changed items.</p> : (
