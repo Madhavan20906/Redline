@@ -12,6 +12,8 @@ safety code.
 
 Built for **Codegeist 2026**, Apps for Specialized Industries.
 
+<p align="center"><img src="docs/panel.png" width="640" alt="Redline panel on a Jira work item: ASIL C, blocked until 3 sign-offs, the path from hazard to code, decision D-1 flagged as a possible conflict, two tests to re-run"></p>
+
 ## The problem
 
 ISO 26262 Part 8 asks for an impact analysis before a change to a safety-related item is approved. In most
@@ -34,6 +36,10 @@ makers who keep their safety case in Jira and Confluence.
 
 Nothing in Redline signs or approves for anyone, and it never calls a change "safe". A file or work item
 outside the safety case is reported as **not in the safety case**: Redline can't judge it.
+
+Assign a change to **Redline Reviewer** and the review lands on the work item in seconds:
+
+<p align="center"><img src="docs/reviewer.png" width="720" alt="Jira work item assigned to Redline Reviewer, with the Redline review comment (ASIL C, affected chain, decision, tests, sign-offs) and the impact-review label"></p>
 
 ## How it decides
 
@@ -129,7 +135,7 @@ Redline Reviewer (A2A) ─> Cloudflare Worker: verifies the Forge     │
 
 ```sh
 npm ci && npm --prefix static/panel ci
-npm test             # 110 tests; coverage 97.8% statements, 87.9% branches
+npm test             # 111 tests; coverage 97.8% statements, 87.9% branches
 npm run evidence     # oracle comparison → docs/EVIDENCE.md
 npm run typecheck
 npm run deploy       # builds the panel, then forge deploy

@@ -91,7 +91,7 @@ reported as "not in the safety case".
 - Measured, not claimed: 450 of 450 reviews on generated safety cases (up to 1,500 items, with cycles and
   orphans) match an independent oracle, and every single-link break in the sample is handled correctly.
   `npm run evidence` reproduces it (docs/EVIDENCE.md).
-- 110 tests in CI, including a copy guard that fails the build if anything Redline says calls a change safe,
+- 111 tests in CI, including a copy guard that fails the build if anything Redline says calls a change safe,
   approved or compliant.
 
 ## What we learned
@@ -144,7 +144,7 @@ file implements an ASIL C requirement with a conflicting past decision, and open
 linked to that requirement, with the Redline review already posted. The agent never signs or approves,
 because no tool can.
 
-### Best Rovo agent
+### Best Agents – Rovo/Assignable agents
 
 **Assign it work.** Redline Reviewer is a `rovo:agentConnector` agent: set it as the Assignee of a change in
 Jira, like a teammate, and within a minute it posts the Redline review on the work item, adds the

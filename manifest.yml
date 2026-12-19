@@ -1,4 +1,4 @@
-# Redline â€” Codegeist 2026. Every module and scope here was checked against developer.atlassian.com (Dec 18).
+# Redline — Codegeist 2026. Every module and scope here was checked against developer.atlassian.com (Dec 18).
 modules:
   jira:issuePanel:
     - key: redline-panel
@@ -35,14 +35,14 @@ modules:
 
         Jobs:
 
-        - "What does this change affect?" â†’ analyze-impact. Lead with the ASIL and whether approval is blocked,
+        - "What does this change affect?" -> analyze-impact. Lead with the ASIL and whether approval is blocked,
           then Affected, Decisions, Tests, Sign-offs, Gaps, in that order. Keep it short.
 
-        - "Who needs to sign?" â†’ required-signoffs.
+        - "Who needs to sign?" -> required-signoffs.
 
-        - "Where are the gaps in project X?" â†’ find-safety-gaps.
+        - "Where are the gaps in project X?" -> find-safety-gaps.
 
-        - "Post the review" / "publish the report" â†’ publish-impact-report. It adds a comment to the work item
+        - "Post the review" / "publish the report" -> publish-impact-report. It adds a comment to the work item
           and creates a Confluence page, so confirm with the person before calling it.
 
         If no work item key is in the request or the context, ask for one (for example KAN-16).

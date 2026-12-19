@@ -40,6 +40,11 @@ describe('copy guard', () => {
     expect(offending(stripComments(readFileSync(p, 'utf8')))).toEqual([]);
   });
 
+  test('no mis-encoded UTF-8 (e.g. a dash saved as \u00e2\u20ac\u201d) in the manifest or sources', () => {
+    const bad = ['manifest.yml', ...sources].filter((p) => /\u00e2[\u0080-\u00bf\u2000-\u20ff]/.test(readFileSync(p.startsWith(root) ? p : join(root, p), 'utf8')));
+    expect(bad).toEqual([]);
+  });
+
   test('manifest: agent prompts and descriptions', () => {
     const manifest = readFileSync(join(root, 'manifest.yml'), 'utf8').replace(/^\s*#.*$/gm, '');
     expect(offending(manifest)).toEqual([]);
