@@ -2,7 +2,7 @@
 // then runs the shared engine over Jira REST with the tokens Forge sends. Stores nothing, calls no LLM.
 import { atlassianClient, HttpError } from '../../src/graph/http';
 import { handleRpc } from '../../src/remote/a2a';
-import { FitError, Jwk, verifyFit } from '../../src/remote/fit';
+import { apiBases, FitError, Jwk, verifyFit } from '../../src/remote/fit';
 import { reviewForAgent } from '../../src/remote/review';
 
 interface Env { APP_ID: string; GIT_SHA?: string }
@@ -35,8 +35,7 @@ export default {
     }
     const cloudId = claims.context?.cloudId ?? '';
     if (!/^[0-9a-f-]{36}$/i.test(cloudId)) return json({ error: 'no cloud id' }, 400);
-    const jiraBase = (claims.app?.tenantApiBaseUrl ?? `https://api.atlassian.com/ex/jira/${cloudId}`).replace(/\/+$/, '');
-    const confluenceBase = `https://api.atlassian.com/ex/confluence/${cloudId}`;
+    const { jira: jiraBase, confluence: confluenceBase } = apiBases(claims);
     const userToken = req.headers.get('x-forge-oauth-user');
     const systemToken = req.headers.get('x-forge-oauth-system');
     const readToken = userToken ?? systemToken;     // reads as the assigning user: only what they can see

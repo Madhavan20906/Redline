@@ -61,3 +61,11 @@ export async function verifyFit(
   if (typeof claims.nbf === 'number' && claims.nbf - leeway > now) throw new FitError('not yet valid');
   return claims;
 }
+
+/** Jira and Confluence API bases for this site. The token's tenantApiBaseUrl names whichever product's install
+ *  sent it (seen live: …/gateway/api/ex/confluence/<cloud> on a Jira assignment), so keep only its gateway root. */
+export function apiBases(claims: FitClaims): { jira: string; confluence: string } {
+  const cloudId = claims.context?.cloudId ?? '';
+  const root = (claims.app?.tenantApiBaseUrl ?? 'https://api.atlassian.com/ex/jira/x').replace(/\/ex\/[^/]+\/[^/]+\/*$/, '');
+  return { jira: `${root}/ex/jira/${cloudId}`, confluence: `${root}/ex/confluence/${cloudId}` };
+}

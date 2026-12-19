@@ -1,5 +1,5 @@
 import { atlassianClient, Get } from '../src/graph/http';
-import { FitError, Jwk, verifyFit } from '../src/remote/fit';
+import { apiBases, FitError, Jwk, verifyFit } from '../src/remote/fit';
 import { handleRpc, parseInvocation } from '../src/remote/a2a';
 import { reviewForAgent } from '../src/remote/review';
 import { fakeSite } from './fixtures';
@@ -148,5 +148,19 @@ describe('A2A JSON-RPC', () => {
     expect(await code(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'GetTask', params: { id: 'not-ours' } }))).toBe(-32001);
     expect(await code(JSON.stringify({ id: 1, method: 'GetTask' }))).toBe(-32600);
     expect(await code(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'SendMessage', params: {} }))).toBe(-32602);
+  });
+});
+
+describe('API bases from the invocation token', () => {
+  const c = '0bf3a1f2-1234-4cde-9abc-0123456789ab';
+  test.each([
+    ['Jira install', `https://s.atlassian.net/gateway/api/ex/jira/${c}`],
+    ['Confluence install (seen live on a Jira assignment)', `https://s.atlassian.net/gateway/api/ex/confluence/${c}/`],
+  ])('%s → both products on the same gateway', (_n, url) => {
+    expect(apiBases({ iss: '', aud: '', exp: 0, app: { tenantApiBaseUrl: url }, context: { cloudId: c } } as never)).toEqual({
+      jira: `https://s.atlassian.net/gateway/api/ex/jira/${c}`, confluence: `https://s.atlassian.net/gateway/api/ex/confluence/${c}` });
+  });
+  test('no tenant URL → api.atlassian.com', () => {
+    expect(apiBases({ context: { cloudId: c } } as never).jira).toBe(`https://api.atlassian.com/ex/jira/${c}`);
   });
 });
