@@ -255,7 +255,7 @@ modules:
       name: Check a patch
       function: check-patch-fn
       actionVerb: GET
-      description: Checks a unified diff against the safety case before it is applied. Maps hunks to C symbols and requirements via redline.trace.json, then returns per-hunk results, ASIL, tests, decisions, sign-offs, findings and a verdict. With changeKey it also checks the diff against the patch people approved on that change request: APPROVED_PATCH only for the exact approved diff, PATCH_MISMATCH otherwise.
+      description: 'Checks a unified diff against the safety case before it is applied. Maps hunks to C symbols and requirements via redline.trace.json, then returns per-hunk results, ASIL, tests, decisions, sign-offs, findings and a verdict. With changeKey it also checks the diff against the patch people approved on that change request: APPROVED_PATCH only for the exact approved diff, PATCH_MISMATCH otherwise.'
       inputs:
         diff:
           title: Unified diff
