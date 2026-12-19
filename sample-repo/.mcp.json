@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "redline": {
+      "type": "http",
+      "url": "https://mcp.atlassian.com/forge/9a7ea354-1082-49ae-a844-01643cbc58d4"
+    }
+  }
+}
