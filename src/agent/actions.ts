@@ -124,6 +124,12 @@ export async function checkChange(d: Deps, p: ActionPayload): Promise<string> {
   return [`File ${path}.${desc ? ` Proposed change: ${desc}` : ''}`, plainText(panel), advice(panel, path)].join('\n');
 }
 
+/** First sentence, at most ~100 chars on a word boundary: agents write long descriptions. */
+export function shortTitle(desc: string): string {
+  const first = desc.split('\n')[0].split(/(?<=[a-z0-9)])\.\s/i)[0].replace(/\.$/, '');
+  return first.length <= 100 ? first : `${first.slice(0, 100).replace(/\s+\S*$/, '')}…`;
+}
+
 const para = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
 
 export async function openChangeRequest(d: Deps, p: ActionPayload): Promise<string> {
@@ -135,7 +141,7 @@ export async function openChangeRequest(d: Deps, p: ActionPayload): Promise<stri
   const project = start[0].key.split('-')[0];   // keys carry their project
   const key = await d.writer.createIssue({
     project: { key: project }, issuetype: { id: await d.writer.issueTypeId(project) },
-    summary: `${desc.split('\n')[0].slice(0, 180)} (${path})`,
+    summary: `${shortTitle(desc)} (${path})`,
     labels: ['safety-change', 'redline-mcp'],
     description: { type: 'doc', version: 1, content: [para(desc), para(`File: ${path}`), para('Opened by a coding agent through Redline. Do not edit the file until the change is approved.')] },
   });

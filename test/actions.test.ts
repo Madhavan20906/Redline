@@ -89,3 +89,11 @@ describe('MCP tools', () => {
     expect(t).toContain('Wait until SW-90 is approved before editing src/charge/cutoff.c.');
   });
 });
+
+test('change request titles stay short: first sentence, word boundary', () => {
+  expect(act.shortTitle('Raise cutoff to 4.25 V')).toBe('Raise cutoff to 4.25 V');
+  expect(act.shortTitle('Raise CUTOFF_MV from 4200 mV (4.20 V) to 4250 mV (4.25 V). Gains capacity.')).toBe('Raise CUTOFF_MV from 4200 mV (4.20 V) to 4250 mV (4.25 V)');
+  const long = act.shortTitle('word '.repeat(40));
+  expect(long.length).toBeLessThanOrEqual(101);
+  expect(long.endsWith('word…')).toBe(true);
+});
