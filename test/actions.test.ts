@@ -1,5 +1,6 @@
 jest.mock('@forge/kvs', () => ({ kvs: {} }));
 import * as act from '../src/agent/actions';
+import { MemoryGraph } from '../src/engine/memory';
 import * as svc from '../src/service';
 import { setup } from './fixtures';
 
@@ -49,4 +50,42 @@ test('publish-impact-report posts the review once and reports the link', async (
   expect(calls.filter((c) => c.startsWith('comment CR-1'))).toHaveLength(1);
   expect(calls).toContain('label CR-1 impact-review');
   expect(calls.some((c) => c.startsWith('sign') || c.includes('approve'))).toBe(false);
+});
+
+describe('MCP tools', () => {
+  test('get_safety_context: a safety file shows its ASIL; an unknown file is "not in the safety case"', async () => {
+    const { d } = setup();
+    const t = await act.getSafetyContext(d, { filePath: './src\\charge\\cutoff.c' });
+    expect(t).toMatch(/^File src\/charge\/cutoff\.c\.\nASIL C\./);
+    expect(t).toContain('Re-run T-1 and T-2.');
+    const none = await act.getSafetyContext(d, { filePath: 'docs/readme.md' });
+    expect(none).toContain('docs/readme.md is not in the safety case');
+    expect(none).not.toMatch(/\bsafe\b/i);
+    expect(() => act.filePathOf({ filePath: 'a\u0000b' })).toThrow('Which file?');
+  });
+
+  test('check_change tells the agent not to edit safety code, and to open a change request', async () => {
+    const { d } = setup();
+    const t = await act.checkChange(d, { filePath: 'src/charge/cutoff.c', description: 'Raise cutoff to 4.25 V' });
+    expect(t).toContain('Proposed change: Raise cutoff to 4.25 V');
+    expect(t).toContain('May conflict with D-1');
+    expect(t).toMatch(/Do not edit src\/charge\/cutoff\.c yet: it implements ASIL C requirements\. Call open_change_request .* owner, safety engineer and safety manager\.$/);
+    expect(await act.checkChange(d, { filePath: 'docs/readme.md' })).toMatch(/Redline can't judge docs\/readme\.md/);
+  });
+
+  test('open_change_request creates a linked change, reviews it, and never for files outside the case', async () => {
+    const { d, calls } = setup();
+    const g = d.graph as MemoryGraph;
+    d.writer = { ...d.writer,
+      createIssue: async (f) => { calls.push(`create ${f.summary}`); g.add({ key: 'SW-90', kind: 'change', summary: String(f.summary) }); return 'SW-90'; },
+      link: async (a, b) => { calls.push(`link ${a} ${b}`); g.link(a, b); } };
+    expect(await act.openChangeRequest(d, { filePath: 'docs/readme.md', description: 'Fix a typo' })).toMatch(/^No change request opened\./);
+    await expect(act.openChangeRequest(d, { filePath: 'src/charge/cutoff.c', description: '' })).rejects.toThrow('Describe the change');
+    expect(calls).toEqual([]);
+    const t = await act.openChangeRequest(d, { filePath: 'src/charge/cutoff.c', description: 'Raise cutoff to 4.25 V' });
+    expect(calls.slice(0, 2)).toEqual(['create Raise cutoff to 4.25 V (src/charge/cutoff.c)', 'link SW-90 SW-1']);
+    expect(calls).toContain('label SW-90 impact-review');
+    expect(t).toMatch(/^Opened change request SW-90, linked to SW-1, and posted the Redline review/);
+    expect(t).toContain('Wait until SW-90 is approved before editing src/charge/cutoff.c.');
+  });
 });

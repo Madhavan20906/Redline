@@ -57,7 +57,62 @@ modules:
         - find-safety-gaps
         - publish-impact-report
 
+  rovo:mcp:
+    - key: redline-mcp
+      name: Redline
+      tools:
+        - get_safety_context
+        - check_change
+        - open_change_request
+        - analyze-impact
+        - required-signoffs
+        - find-safety-gaps
+        - publish-impact-report
+
   action:
+    - key: get_safety_context
+      name: Get safety context
+      function: safety-context-fn
+      actionVerb: GET
+      description: Before editing a file, returns the safety requirements that list it, the highest ASIL, tests that cover it, decisions and owners. Says "not in the safety case" when no requirement lists it.
+      inputs:
+        filePath:
+          title: File path
+          type: string
+          required: true
+          description: Path of the file from the repository root, for example src/charge/cutoff.c.
+    - key: check_change
+      name: Check a change
+      function: check-change-fn
+      actionVerb: GET
+      description: Checks a proposed edit to a file against the safety case. Returns the impact, decisions that may conflict, required sign-offs, and whether the agent may edit the file or must open a change request first.
+      inputs:
+        filePath:
+          title: File path
+          type: string
+          required: true
+          description: Path of the file from the repository root, for example src/charge/cutoff.c.
+        description:
+          title: Change description
+          type: string
+          required: false
+          description: What the edit will do, in a sentence.
+    - key: open_change_request
+      name: Open change request
+      function: open-change-fn
+      actionVerb: CREATE
+      description: Opens a Jira change request for a safety-relevant file, links it to the requirements that list the file, and posts the Redline review. Use when check_change says not to edit yet. It never signs or approves.
+      inputs:
+        filePath:
+          title: File path
+          type: string
+          required: true
+          description: Path of the file from the repository root, for example src/charge/cutoff.c.
+        description:
+          title: Change description
+          type: string
+          required: true
+          description: What the edit will do, in a sentence.
     - key: analyze-impact
       name: Analyze change impact
       function: analyze-impact-fn
@@ -114,6 +169,12 @@ modules:
       handler: index.findSafetyGaps
     - key: publish-report-fn
       handler: index.publishImpactReport
+    - key: safety-context-fn
+      handler: index.getSafetyContext
+    - key: check-change-fn
+      handler: index.checkChange
+    - key: open-change-fn
+      handler: index.openChangeRequest
 
 resources:
   - key: panel

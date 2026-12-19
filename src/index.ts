@@ -75,3 +75,8 @@ export const analyzeImpact = rovoAction('analyze-impact', rovo.analyzeImpact);
 export const requiredSignoffs = rovoAction('required-signoffs', rovo.requiredSignoffs);
 export const findSafetyGaps = rovoAction('find-safety-gaps', rovo.findSafetyGaps);
 export const publishImpactReport = rovoAction('publish-impact-report', rovo.publishImpactReport);
+
+// MCP tools (rovo:mcp): the same actions, for coding agents.
+export const getSafetyContext = rovoAction('get_safety_context', rovo.getSafetyContext);
+export const checkChange = rovoAction('check_change', rovo.checkChange);
+export const openChangeRequest = rovoAction('open_change_request', rovo.openChangeRequest);

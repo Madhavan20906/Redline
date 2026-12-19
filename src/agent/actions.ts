@@ -1,10 +1,12 @@
 // Rovo actions (and, later, MCP tools). Each returns plain text the agent relays.
 // The engine decides; these only read it out. None of them signs or approves for anyone.
-import { findGaps, RedlineError } from '../engine/walk';
+import { analyze, findGaps, RedlineError } from '../engine/walk';
+import { normalizePath } from '../engine/files';
 import { buildPanel, sendReview } from '../service';
 import type { Deps } from '../service';
-import { gate, signoffRows } from '../panel/view';
-import { list, plainText } from '../report/text';
+import { gate, PanelData, requiredRoles, signoffRows } from '../panel/view';
+import { ROLE_LABEL } from '../engine/signoffs';
+import { asilLabel, list, plainText } from '../report/text';
 
 const ISSUE = /^[A-Z][A-Z0-9_]+-\d+$/;
 const PROJECT = /^[A-Z][A-Z0-9_]+$/;
@@ -14,6 +16,8 @@ const PEOPLE_SIGN = 'Each person signs and approves in the Redline panel on the 
 export interface ActionPayload {
   issueKey?: unknown;
   projectKey?: unknown;
+  filePath?: unknown;
+  description?: unknown;
   context?: { jira?: { issueKey?: unknown; projectKey?: unknown; url?: unknown } };
 }
 
@@ -74,4 +78,70 @@ export async function publishImpactReport(d: Deps, p: ActionPayload): Promise<st
   const panel = await sendReview(d, key);
   const url = panel.review?.reportUrl;
   return [`Posted the Redline review comment on ${key}${url ? ` and published the impact report: ${url}` : ''}.`, plainText(panel), PEOPLE_SIGN].join('\n');
+}
+
+// ---- MCP tools for coding agents: ask before editing a file. ----
+
+export function filePathOf(p: ActionPayload): string {
+  const v = typeof p.filePath === 'string' ? normalizePath(p.filePath) : '';
+  if (!v || v.length > 300 || /[\u0000-\u001f]/.test(v)) throw new RedlineError('bad-input', 'Which file? Give its path from the repo root, like src/charge/cutoff.c.');
+  return v;
+}
+
+function descriptionOf(p: ActionPayload, required: boolean): string {
+  const v = typeof p.description === 'string' ? p.description.trim().slice(0, 2000) : '';
+  if (required && v.length < 5) throw new RedlineError('bad-input', 'Describe the change in a sentence, for example "Raise the charge cutoff to 4.25 V".');
+  return v;
+}
+
+/** Impact of editing a file: no work item yet, so no sign-offs recorded. */
+async function filePanel(d: Deps, filePath: string): Promise<PanelData> {
+  const result = await analyze(d.graph, { filePath });
+  return {
+    issueKey: filePath, me: d.me, onboarding: { show: false, sampleLoaded: false, reviewSent: false },
+    result, signatures: [], verdicts: {}, source: d.source ?? 'jira', sourceNote: d.sourceNote,
+    decisionsReadable: !d.graph.decisionsFailed,
+  };
+}
+
+function advice(panel: PanelData, path: string): string {
+  const r = panel.result;
+  if (r.relevance === 'not-in-safety-case') return `Redline can't judge ${path}: it is not in the safety case. Use your normal review.`;
+  const roles = list(requiredRoles(panel).map((x) => ROLE_LABEL[x].toLowerCase()));
+  const why = r.relevance === 'unknown' ? 'its safety relevance is unknown' : `it implements ${asilLabel(r.highestAsil)} requirements`;
+  return `Do not edit ${path} yet: ${why}. Call open_change_request with this change so it gets a Redline review and sign-off from ${roles}.`;
+}
+
+export async function getSafetyContext(d: Deps, p: ActionPayload): Promise<string> {
+  const path = filePathOf(p);
+  return `File ${path}.\n${plainText(await filePanel(d, path))}`;
+}
+
+export async function checkChange(d: Deps, p: ActionPayload): Promise<string> {
+  const path = filePathOf(p);
+  const desc = descriptionOf(p, false);
+  const panel = await filePanel(d, path);
+  return [`File ${path}.${desc ? ` Proposed change: ${desc}` : ''}`, plainText(panel), advice(panel, path)].join('\n');
+}
+
+const para = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+
+export async function openChangeRequest(d: Deps, p: ActionPayload): Promise<string> {
+  const path = filePathOf(p);
+  const desc = descriptionOf(p, true);
+  const panel = await filePanel(d, path);
+  if (panel.result.relevance === 'not-in-safety-case') return `No change request opened. ${advice(panel, path)}`;
+  const start = panel.result.start;
+  const project = start[0].key.split('-')[0];   // keys carry their project
+  const key = await d.writer.createIssue({
+    project: { key: project }, issuetype: { id: await d.writer.issueTypeId(project) },
+    summary: `${desc.split('\n')[0].slice(0, 180)} (${path})`,
+    labels: ['safety-change', 'redline-mcp'],
+    description: { type: 'doc', version: 1, content: [para(desc), para(`File: ${path}`), para('Opened by a coding agent through Redline. Do not edit the file until the change is approved.')] },
+  });
+  for (const n of start) await d.writer.link(key, n.key);
+  const review = await sendReview(d, key);
+  const url = review.review?.reportUrl;
+  return [`Opened change request ${key}, linked to ${list(start.map((n) => n.key))}, and posted the Redline review${url ? ` (report: ${url})` : ''}.`,
+    plainText(review), `Wait until ${key} is approved before editing ${path}.`, PEOPLE_SIGN].join('\n');
 }
