@@ -201,6 +201,11 @@ modules:
           type: string
           required: true
           description: What the edit will do, in a sentence.
+        diff:
+          title: Proposed diff
+          type: string
+          required: false
+          description: The exact git diff the agent wants to apply. It is attached to the change request, people sign that patch, and after approval check_patch with changeKey accepts only this diff.
     - key: analyze-impact
       name: Analyze change impact
       function: analyze-impact-fn
@@ -250,7 +255,7 @@ modules:
       name: Check a patch
       function: check-patch-fn
       actionVerb: GET
-      description: Checks a unified diff against the safety case before it is applied. Maps hunks to C symbols and requirements via redline.trace.json, then returns per-hunk results, ASIL, tests, decisions, sign-offs, findings and a verdict.
+      description: Checks a unified diff against the safety case before it is applied. Maps hunks to C symbols and requirements via redline.trace.json, then returns per-hunk results, ASIL, tests, decisions, sign-offs, findings and a verdict. With changeKey it also checks the diff against the patch people approved on that change request: APPROVED_PATCH only for the exact approved diff, PATCH_MISMATCH otherwise.
       inputs:
         diff:
           title: Unified diff
@@ -277,6 +282,11 @@ modules:
           type: integer
           required: false
           description: Output of git rev-list --count <map revision>..HEAD. Over the policy limit, the map counts as stale.
+        changeKey:
+          title: Approved change request
+          type: string
+          required: false
+          description: Key of the change request opened for this diff, for example BS-21. Redline checks that it is approved and that this diff is the exact patch people approved.
     - key: validate_release_readiness
       name: Validate release readiness
       function: readiness-fn

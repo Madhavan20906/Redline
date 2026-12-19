@@ -2,6 +2,8 @@
 // The engine decides; these only read it out. None of them signs or approves for anyone.
 import { analyze, findGaps, RedlineError } from '../engine/walk';
 import { normalizePath } from '../engine/files';
+import { parseDiff } from '../engine/patch';
+import { fingerprint, PatchFingerprint } from '../engine/binding';
 import { buildPanel, policyFor, roleMapFor, sendReview } from '../service';
 import type { Deps } from '../service';
 import { gate, PanelData, requiredRoles, signoffRows } from '../panel/view';
@@ -18,6 +20,7 @@ export interface ActionPayload {
   projectKey?: unknown;
   filePath?: unknown;
   description?: unknown;
+  diff?: unknown;
   context?: { jira?: { issueKey?: unknown; projectKey?: unknown; url?: unknown } };
 }
 
@@ -139,17 +142,32 @@ export async function openChangeRequest(d: Deps, p: ActionPayload): Promise<stri
   if (panel.result.relevance === 'not-in-safety-case') return `No change request opened. ${advice(panel, path)}`;
   const start = panel.result.start;
   const project = start[0].key.split('-')[0];   // keys carry their project
+  // Optional: the exact diff. People then sign that patch, and check_patch later lets the agent apply only it.
+  let proposal: PatchFingerprint | undefined, diffText = '';
+  if (p.diff !== undefined && p.diff !== '') {
+    let files;
+    try { files = parseDiff(p.diff); } catch (e) { throw new RedlineError('bad-input', e instanceof Error ? e.message : String(e)); }
+    if (!files.some((f) => f.path === path)) throw new RedlineError('bad-input', `The diff does not change ${path}. Send the diff for the file this change request is about.`);
+    proposal = fingerprint(files);
+    diffText = String(p.diff);
+  }
   const key = await d.writer.createIssue({
     project: { key: project }, issuetype: { id: await d.writer.issueTypeId(project) },
     summary: `${shortTitle(desc)} (${path})`,
     labels: ['safety-change', 'redline-mcp'],
-    description: { type: 'doc', version: 1, content: [para(desc), para(`File: ${path}`), para('Opened by a coding agent through Redline. Do not edit the file until the change is approved.')] },
+    description: { type: 'doc', version: 1, content: [para(desc), para(`File: ${path}`), para('Opened by a coding agent through Redline. Do not edit the file until the change is approved.'),
+      ...(proposal ? [para(`Proposed patch (sha256 ${proposal.hash.slice(0, 12)}). Sign-offs and approval cover exactly this diff:`),
+        { type: 'codeBlock', attrs: { language: 'diff' }, content: [{ type: 'text', text: diffText.length > 30000 ? `${diffText.slice(0, 30000)}\n… (shortened here; the fingerprint covers the whole diff)` : diffText }] }] : [])] },
   });
+  if (proposal) {
+    const s = await d.store.review(key);
+    await d.store.saveReview(key, { ...s, proposal: { ...proposal, by: d.me.name, at: new Date().toISOString() } });
+  }
   for (const n of start) await d.writer.link(key, n.key);
   const review = await sendReview(d, key);
   const url = review.review?.reportUrl;
   return [`Opened change request ${key}, linked to ${list(start.map((n) => n.key))}, and posted the Redline review${url ? ` (report: ${url})` : ''}.`,
-    plainText(review), `Wait until ${key} is approved before editing ${path}.`, PEOPLE_SIGN].join('\n');
+    plainText(review), proposal ? `Wait until ${key} is approved, then call check_patch with changeKey ${key} and the same diff before applying it. Any other diff will be refused.` : `Wait until ${key} is approved before editing ${path}.`, PEOPLE_SIGN].join('\n');
 }
 
 // ---- Investigation actions (Rovo skills and MCP): read-only, same engine and gate as the panel. ----

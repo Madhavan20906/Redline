@@ -56,13 +56,15 @@ export function mockApi(): Api {
       source: state === 'limit' ? 'jira' : 'teamwork-graph',
       sourceNote: state === 'limit' ? 'The Teamwork Graph didn\'t answer, so Redline read Jira links and searched Confluence instead. Same rules, same result.' : undefined,
       decisionsReadable: state !== 'partial',
+      ...(state === 'patch' || state === 'patch-approved' ? { proposal: { hash: '3f9a1c0be27d5e4f8a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef', files: ['src/charge/cutoff.c'], by: 'Redline (coding agent)', at: '2026-12-19T09:12:00Z',
+        changed: ['file src/charge/cutoff.c', '- #define CUTOFF_MV        4200u  /* TSR-1: 4.20 V ±10 mV. See decision D-1 before changing. */', '+ #define CUTOFF_MV        4250u  /* TSR-1: 4.20 V ±10 mV. See decision D-1 before changing. */'] } } : {}),
       graphEvidence: state === 'no-evidence' ? undefined : { connections: 1, checked: 4, records: [
         { id: 'EV-HIL-0412', title: 'HIL run 0412: charge cutoff at 4.20 V, 200 cycles', covers: ['SW-1', 'T-1'], labels: ['verification-record', 'passed'], connectionId: 'c1', url: '#' },
         { id: 'EV-DS-CELL-07', title: 'Cell datasheet extract: maximum charge voltage 4.25 V', covers: ['SW-1'], labels: ['supplier-evidence', 'reference'], connectionId: 'c1', url: '#' },
       ] },
       review: state === 'impact' || state === 'ready' || state === 'approved' ? { at: now, reportUrl: '#report' } : undefined,
     };
-    if (state === 'ready' || state === 'approved') {
+    if (state === 'ready' || state === 'approved' || state === 'patch-approved') {
       d.signatures = [
         { role: 'owner', by: 'Arjun Mehta', at: '2026-12-18T09:10:00Z' },
         { role: 'safety-engineer', by: 'Lena Fischer', at: '2026-12-18T09:36:00Z' },
@@ -71,6 +73,7 @@ export function mockApi(): Api {
       d.verdicts = { 'D-1': { verdict: 'conflict', by: 'Lena Fischer', at: '2026-12-18T09:35:00Z' } };
     }
     if (state === 'approved') d.approval = { by: 'Tomás Ruiz', at: '2026-12-18T09:54:00Z' };
+    if (state === 'patch-approved') d.approval = { by: 'Tomás Ruiz', at: '2026-12-18T09:54:00Z', patch: '3f9a1c0be27d5e4f8a1b2c3d4e5f60718293a4b5c6d7e8f9' };
     d.policy = { id: 'redline-default', version: 2, name: 'Redline default (example)', separateRoles: true, independent: ['safety-engineer', 'safety-manager'] };
     d.roleMap = state === 'no-roles' ? null : { version: 3, by: 'Ada Admin', at: now };
     d.assessment = { id: '9f2c41d07ab3e815' } as PanelData['assessment'];

@@ -325,6 +325,15 @@ function Impact({ d, busy, act, open, openUrl }: { d: PanelData; busy: Busy; act
         {!!r.history?.length && <p className="meta">History, not conflicts: {r.history.map((x) => `${decisionRef(x.title)} (superseded)`).join(', ')}</p>}
       </Section>
 
+      {d.proposal && (
+        <Section title="Proposed patch" count={d.proposal.files.length} aside={`sha256 ${d.proposal.hash.slice(0, 12)}`}>
+          <p className="meta">Proposed by {d.proposal.by}, {when(d.proposal.at)}. Sign-offs and the approval cover exactly these lines; after approval a coding agent may apply this diff and nothing else.</p>
+          <pre className="patch" aria-label="Proposed diff">{d.proposal.changed.map((l, i) => (
+            <span key={i} className={l.startsWith('+ ') ? 'add' : l.startsWith('- ') ? 'del' : 'file'}>{l}{'\n'}</span>
+          ))}</pre>
+        </Section>
+      )}
+
       {d.graphEvidence && (
         <Section title="Evidence in Teamwork Graph" count={d.graphEvidence.records.length} open={!settled} aside="read back during this review">
           {!d.graphEvidence.connections ? <p className="muted">No Redline evidence connector is connected on this site. An admin connects it in Atlassian Administration → Connectors.</p>
@@ -412,7 +421,7 @@ function Impact({ d, busy, act, open, openUrl }: { d: PanelData; busy: Busy; act
 
       <footer className="gatebar">
         {approved ? (
-          <p className="approved-note"><Check size={16} />Approved by {d.approval!.by}, {when(d.approval!.at)}. Recorded in the impact report.</p>
+          <p className="approved-note"><Check size={16} />Approved by {d.approval!.by}, {when(d.approval!.at)}. Recorded in the impact report.{d.approval!.patch ? ` Bound to patch sha256 ${d.approval!.patch.slice(0, 12)}.` : ''}</p>
         ) : (
           <>
             <button type="button" className="btn btn-primary btn-block btn-lg btn-approve" disabled={!g.canApprove || !!busy} aria-busy={busy === 'approve'}

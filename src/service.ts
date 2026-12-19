@@ -77,11 +77,12 @@ export async function buildPanel(d: Deps, issueKey: string, saved?: ReviewState)
     source: d.source ?? 'jira', sourceNote: d.sourceNote,
     decisionsReadable: !d.graph.decisionsFailed,
     review: s.review ? { at: s.review.at, reportUrl: s.review.reportUrl } : undefined,
+    ...(s.proposal ? { proposal: s.proposal } : {}),
     policy: { id: policy.id, version: policy.version, name: policy.name, separateRoles: policy.separateRoles, independent: policy.independent },
     roleMap: roleMap ? { version: roleMap.version, by: roleMap.by, at: roleMap.at, note: roleMap.note } : null,
     ...(graphEvidence ? { graphEvidence } : {}),
   };
-  const assessment = snapshot(result, requiredRoles(base), { policy: `${policy.id}@${policy.version}`, roles: `v${roleMap?.version ?? 'none'}`, evidence: evidenceKey(evidence) });
+  const assessment = snapshot(result, requiredRoles(base), { policy: `${policy.id}@${policy.version}`, roles: `v${roleMap?.version ?? 'none'}`, evidence: evidenceKey(evidence), ...(s.proposal ? { patch: s.proposal.hash } : {}) });
   // Only signatures and approvals given against this exact assessment count: changed evidence voids them.
   const valid = s.signatures.filter((x) => x.assessment === assessment.id);
   const stale = s.signatures.length - valid.length;
@@ -167,13 +168,14 @@ export async function approve(d: Deps, issueKey: string, sub: Submission = {}): 
   if (!requiredRoles(p).some((r) => mayHold(map, r, d.me.accountId, groups))) {
     throw new RedlineError('forbidden', 'Only someone mapped to one of the required sign-off roles can approve this change.');
   }
-  s.approval = { by: d.me.name, at: new Date().toISOString(), accountId: d.me.accountId, assessment: p.assessment!.id };
+  s.approval = { by: d.me.name, at: new Date().toISOString(), accountId: d.me.accountId, assessment: p.assessment!.id, ...(s.proposal ? { patch: s.proposal.hash } : {}) };
   await d.store.saveReview(issueKey, s);
-  await audit(d, issueKey, p, sub, { action: 'approve' });
+  await audit(d, issueKey, p, sub, { action: 'approve', ...(s.proposal ? { detail: `patch sha256:${s.proposal.hash}` } : {}) });
   const after = await buildPanel(d, issueKey, s);
   if (s.review?.pageId) await publishReport(d, after, s);     // the audit record gains the approval
   await d.writer.comment(issueKey, { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [
     { type: 'text', text: `Approved by ${d.me.name} in Redline after ${s.signatures.length} sign-offs.`, marks: [{ type: 'strong' }] },
+    ...(s.proposal ? [{ type: 'text', text: ` The approval covers only the attached patch (sha256 ${s.proposal.hash.slice(0, 12)}, ${s.proposal.files.join(', ')}); a coding agent may apply that exact diff and nothing else.` }] : []),
   ] }] });
   return after;
 }

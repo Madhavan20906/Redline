@@ -5,13 +5,15 @@ import { ASIL_ORDER, Asil, Decision, ImpactResult, SafetyNode } from '../engine/
 import { parseDiff, parseTraceMap, mapHunks, mapAge, HunkResult, TraceMap } from '../engine/patch';
 import { parseProposals, triage } from '../engine/conflicts';
 import { requiredSignoffs, ROLE_LABEL } from '../engine/signoffs';
-import { policyFor } from '../service';
+import { buildPanel, policyFor } from '../service';
+import { fingerprint, mismatch, PatchFingerprint } from '../engine/binding';
 import type { Deps } from '../service';
+import { issueKeyOf } from './actions';
 import type { ActionPayload } from './actions';
 import { list } from '../report/text';
 
-export type Verdict = 'NOT_IN_SAFETY_CASE' | 'CHANGE_REQUEST_REQUIRED' | 'REQUIRES_REVIEW';
-export interface PatchPayload extends ActionPayload { diff?: unknown; traceMap?: unknown; baseRevision?: unknown; commitsBehind?: unknown }
+export type Verdict = 'NOT_IN_SAFETY_CASE' | 'CHANGE_REQUEST_REQUIRED' | 'REQUIRES_REVIEW' | 'APPROVED_PATCH' | 'PATCH_MISMATCH';
+export interface PatchPayload extends ActionPayload { diff?: unknown; traceMap?: unknown; baseRevision?: unknown; commitsBehind?: unknown; changeKey?: unknown }
 
 export interface PatchAssessment {
   schema: 'redline-check-patch/1';
@@ -26,6 +28,8 @@ export interface PatchAssessment {
   findings: string[];            // everything that forces REQUIRES_REVIEW, each with its reason
   map?: { revision: string; reviewedAt: string; ageDays: number; stale: boolean };
   baseRevision?: string;
+  /** Present when changeKey was sent: is this diff the one people approved? */
+  approval?: { changeKey: string; status: 'MATCH' | 'MISMATCH' | 'NOT_APPROVED' | 'NO_PATCH_BOUND'; by?: string; at?: string; patch?: string; why: string[] };
   evidence?: { id: string; title: string; covers: string[]; labels: string[]; url?: string }[];   // read back from the Teamwork Graph
 }
 
@@ -78,7 +82,13 @@ export async function assessPatch(d: Deps, p: PatchPayload, now = new Date()): P
   const ev = d.graphEvidence && keys.length ? await d.graphEvidence(keys).catch(() => undefined) : undefined;
   const asil = results.length ? max(goals.map((g: SafetyNode) => g.asil)) ?? 'unknown' : null;
   const relevant = results.length > 0 || findings.length > 0;
-  const verdict: Verdict = !relevant ? 'NOT_IN_SAFETY_CASE' : findings.length ? 'REQUIRES_REVIEW' : 'CHANGE_REQUEST_REQUIRED';
+  let verdict: Verdict = !relevant ? 'NOT_IN_SAFETY_CASE' : findings.length ? 'REQUIRES_REVIEW' : 'CHANGE_REQUEST_REQUIRED';
+  let approval: PatchAssessment['approval'];
+  if (p.changeKey !== undefined && p.changeKey !== '') {
+    approval = await approvalBinding(d, issueKeyOf({ issueKey: p.changeKey }), fingerprint(files));
+    if (approval.status === 'MATCH') verdict = 'APPROVED_PATCH';
+    else if (approval.status === 'MISMATCH') verdict = 'PATCH_MISMATCH';
+  }
   return {
     schema: 'redline-check-patch/1', verdict, asil, hunks, requirements: reqKeys,
     goals: goals.map((g) => g.key), hazards: hazards.map((h) => h.key), tests: tests.map((t) => ({ key: t.key, lastResult: t.lastResult })),
@@ -86,11 +96,33 @@ export async function assessPatch(d: Deps, p: PatchPayload, now = new Date()): P
     history: history.map((x) => x.title.split(' ')[0]),
     signoffs: relevant ? requiredSignoffs(asil === null || asil === 'unknown' ? undefined : asil, policy.matrix).map((r) => ROLE_LABEL[r]) : [],
     findings: [...new Set(findings)], map: mapInfo, baseRevision: base,
+    ...(approval ? { approval } : {}),
     ...(ev ? { evidence: ev.records.map((e) => ({ id: e.id, title: e.title, covers: e.covers, labels: e.labels, url: e.url })) } : {}),
   };
 }
 
+/** Is this diff the patch people approved on the change request? Only a current approval with a bound patch counts. */
+async function approvalBinding(d: Deps, key: string, incoming: PatchFingerprint): Promise<NonNullable<PatchAssessment['approval']>> {
+  const s = await d.store.review(key);
+  const panel = await buildPanel(d, key, s);
+  if (!panel.approval) {
+    return { changeKey: key, status: 'NOT_APPROVED', why: [s.approval
+      ? `The approval of ${key} no longer counts: the assessment changed after it. ${panel.invalidated?.changes.join(' ') ?? ''}`.trim()
+      : `${key} is not approved yet.`] };
+  }
+  if (!s.proposal || s.approval?.patch !== s.proposal.hash) {
+    return { changeKey: key, status: 'NO_PATCH_BOUND', by: panel.approval.by, at: panel.approval.at,
+      why: [`${key} is approved, but no patch was attached when people signed, so Redline can't tell whether this diff is what they approved. A person has to decide.`] };
+  }
+  const base = { changeKey: key, by: panel.approval.by, at: panel.approval.at, patch: s.proposal.hash };
+  return incoming.hash === s.proposal.hash
+    ? { ...base, status: 'MATCH', why: [`Matches the patch ${panel.approval.by} approved under ${key} on ${panel.approval.at.slice(0, 10)} (sha256 ${s.proposal.hash.slice(0, 12)}).`] }
+    : { ...base, status: 'MISMATCH', why: mismatch(s.proposal, incoming) };
+}
+
 const NEXT: Record<Verdict, string> = {
+  APPROVED_PATCH: 'You may apply this exact diff: people approved it in Jira. Do not change it before applying; any other edit needs a new change request.',
+  PATCH_MISMATCH: 'Do not apply this diff. It does not match the change people approved. Apply the approved diff exactly, or open a new change request for this one.',
   NOT_IN_SAFETY_CASE: 'Redline can\'t judge this change: nothing in it maps to the safety case. Use your normal review. This is not a statement that the change is harmless.',
   CHANGE_REQUEST_REQUIRED: 'Do not apply this change yet. Call open_change_request so it gets a Redline review and human sign-off, then wait for approval.',
   REQUIRES_REVIEW: 'Do not apply this change yet. Redline could not map all of it with confidence (see findings). Call open_change_request and ask a safety engineer to review the findings.',
@@ -108,6 +140,7 @@ export async function checkPatch(d: Deps, p: PatchPayload): Promise<string> {
   if (a.evidence?.length) lines.push(`Existing evidence in the Teamwork Graph for this code: ${a.evidence.map((e) => `${e.id} "${e.title}" (covers ${e.covers.join(', ')})`).join('; ')}. It predates this change, so it does not verify it.`);
   if (a.history.length) lines.push(`History, not conflicts: ${a.history.join(', ')} (superseded).`);
   if (a.signoffs.length) lines.push(`Sign-offs needed: ${list(a.signoffs.map((s) => s.toLowerCase()))}.`);
+  if (a.approval) lines.push(`Approval check against ${a.approval.changeKey}: ${a.approval.status}.`, ...a.approval.why.map((w) => `- ${w}`));
   if (a.findings.length) lines.push('Findings:', ...a.findings.map((f) => `- ${f}`));
   lines.push(NEXT[a.verdict], `Data: ${JSON.stringify(a)}`);
   return lines.join('\n');

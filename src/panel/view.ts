@@ -18,7 +18,8 @@ export interface PanelData {
   sourceNote?: string;              // e.g. why the Teamwork Graph was not used
   decisionsReadable: boolean;       // false: Confluence could not be read → approval blocked
   review?: { at: string; reportUrl?: string };
-  approval?: { by: string; at: string };
+  approval?: { by: string; at: string; patch?: string };
+  proposal?: { hash: string; files: string[]; changed: string[]; by: string; at: string };   // the exact diff people sign
   assessment?: Snapshot;            // what this result decided, with a stable id signatures are tied to
   policy?: { id: string; version: number; name: string; separateRoles: boolean; independent?: Role[] };
   roleMap?: { version: number; by: string; at: string; note?: string } | null;   // null: nobody is mapped, so nobody can sign

@@ -5,6 +5,7 @@ import { Verdict } from './panel/view';
 import type { Snapshot } from './engine/assessment';
 import type { RoleMap, SafetyPolicy } from './engine/policy';
 import type { Role } from './engine/model';
+import type { PatchFingerprint } from './engine/binding';
 
 /** Append-only record of every sign-off, verdict and approval on a work item. */
 export interface AuditEntry { id: string; action: 'sign' | 'verdict' | 'approve'; actor: string; name: string; role?: Role; detail?: string; assessment: string; at: string }
@@ -13,7 +14,8 @@ export interface ReviewState {
   signatures: Signature[];
   verdicts: Record<string, { verdict: Verdict; by: string; at: string }>;
   review?: { at: string; reportUrl?: string; pageId?: string; version: number };
-  approval?: { by: string; at: string; accountId?: string; assessment?: string };
+  approval?: { by: string; at: string; accountId?: string; assessment?: string; patch?: string };   // patch: the fingerprint people approved
+  proposal?: PatchFingerprint & { by: string; at: string };   // the diff a coding agent proposed; fixed once set
   baseline?: Snapshot;          // the assessment people started signing against
 }
 export interface SampleState { version?: number; loadedBy?: string; changeKey: string; keys: Record<string, string>; projectKey: string; spaceId?: string; at: string }
