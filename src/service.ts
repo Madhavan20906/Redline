@@ -1,7 +1,7 @@
 // Panel actions, independent of Forge. index.ts wires real Jira/Confluence/KVS; tests wire fakes.
 // The server re-checks every rule the panel shows: the UI is never trusted to enforce the gate.
 import { analyze, RedlineError } from './engine/walk';
-import { GraphSource, Role } from './engine/model';
+import { GraphSource, Role, SafetyNode } from './engine/model';
 import { gate, PanelData, requiredRoles, Verdict } from './panel/view';
 import { reviewComment } from './report/comment';
 import { reportBody, reportTitle } from './report/confluence';
@@ -11,7 +11,7 @@ import type { ReviewState, SampleState, store as realStore } from './store';
 import type { Writer } from './atlassian';
 
 export interface Deps {
-  graph: GraphSource & { decisionsFailed?: string };
+  graph: GraphSource & { decisionsFailed?: string; projectNodes?(projectKey: string): Promise<SafetyNode[]> };
   store: typeof realStore;
   writer: Pick<Writer, 'comment' | 'addLabel' | 'createIssue' | 'issueType' | 'issueTypeId' | 'link' | 'remoteLink' | 'space' | 'createPage' | 'updatePage' | 'labelPage'>;
   me: { accountId: string; name: string };

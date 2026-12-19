@@ -7,6 +7,8 @@ export const NODE_CAP = 500;
 
 const isReq = (n: SafetyNode) => LEVEL[n.kind] >= 2 && LEVEL[n.kind] <= 4;
 const inCase = (n: SafetyNode) => n.kind !== 'change';
+const noGoal = (key: string): Gap => ({ type: 'no-goal', key, message: `${key} has no path to any safety goal — manual review required.` });
+const unverified = (key: string): Gap => ({ type: 'unverified', key, message: `${key} has no test — it is unverified.` });
 const byKey = (a: SafetyNode, b: SafetyNode) => a.key.localeCompare(b.key, 'en', { numeric: true });
 
 export function maxAsil(asils: (Asil | undefined)[]): Asil | undefined {
@@ -91,7 +93,7 @@ export async function analyze(
     if (s.kind === 'goal' || s.kind === 'hazard') continue;
     const reach = await ex.closure([s], 'up');
     if (![...reach.values()].some((n) => n.kind === 'goal')) {
-      gaps.push({ type: 'no-goal', key: s.key, message: `${s.key} has no path to any safety goal — manual review required.` });
+      gaps.push(noGoal(s.key));
     }
   }
   // Gap: a requirement below the start set (or in it) with no test beneath it.
@@ -99,7 +101,7 @@ export async function analyze(
     const below = await ex.closure([r], 'down');
     if (![...below.values()].some((n) => n.kind === 'test')) {
       if (!gaps.some((g) => g.type === 'unverified' && g.key === r.key)) {
-        gaps.push({ type: 'unverified', key: r.key, message: `${r.key} has no test — it is unverified.` });
+        gaps.push(unverified(r.key));
       }
     }
   }
@@ -129,6 +131,19 @@ export async function analyze(
     visitedCount: ex.seen.size,
     computedAt: (opts.now ?? (() => new Date()))().toISOString(),
   };
+}
+
+/** Project-wide check: every requirement with no path up to a safety goal, or no test beneath it. */
+export async function findGaps(src: GraphSource, nodes: SafetyNode[], opts: { cap?: number } = {}) {
+  const ex = new Explorer(src, opts.cap ?? NODE_CAP);
+  const reqs = nodes.filter(isReq).sort(byKey);
+  reqs.forEach((n) => ex.remember(n));
+  const gaps: Gap[] = [];
+  for (const r of reqs) {
+    if (![...(await ex.closure([r], 'up')).values()].some((n) => n.kind === 'goal')) gaps.push(noGoal(r.key));
+    if (![...(await ex.closure([r], 'down')).values()].some((n) => n.kind === 'test')) gaps.push(unverified(r.key));
+  }
+  return { gaps, checked: reqs.length, truncated: ex.truncated };
 }
 
 export class RedlineError extends Error {

@@ -88,6 +88,14 @@ export class JiraGraph implements GraphSource {
     return reqs.map((r) => toNode(r, this.site)).filter((n): n is SafetyNode => !!n && (n.files ?? []).some((f) => samePath(f, path)));
   }
 
+  /** Every safety-case item in a project (change requests excluded), cached for the walk. */
+  async projectNodes(projectKey: string): Promise<SafetyNode[]> {
+    const labels = Object.keys(LABEL_TO_KIND).filter((l) => LABEL_TO_KIND[l] !== 'change');
+    const raw = await this.client.searchIssues(`project = ${quoteKeys([projectKey])} AND labels in (${quoteKeys(labels)}) ORDER BY key`, ISSUE_FIELDS, 500);
+    raw.forEach((r) => this.raw.set(r.key, r));
+    return raw.map((r) => toNode(r, this.site)).filter((n): n is SafetyNode => !!n);
+  }
+
   /** Decision pages that mention any visited key. A Confluence failure is recorded, never thrown: the gate blocks on it. */
   async decisionsFor(keys: string[]): Promise<Decision[]> {
     this.pages ??= this.client.decisionPages().then((ps) => ps.map((p) => {

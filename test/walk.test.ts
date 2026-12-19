@@ -1,4 +1,4 @@
-import { analyze, maxAsil, RedlineError } from '../src/engine/walk';
+import { analyze, findGaps, maxAsil, RedlineError } from '../src/engine/walk';
 import { MemoryGraph } from '../src/engine/memory';
 import { LEVEL, SafetyNode } from '../src/engine/model';
 import { SAMPLE_DECISIONS, SAMPLE_ITEMS } from '../src/seed/sample';
@@ -149,6 +149,20 @@ describe('invariants on random safety cases', () => {
       }
     });
   }
+});
+
+describe('project-wide gaps', () => {
+  test('sample: only SW-3, both ways; linking it up and adding a test clears it', async () => {
+    const g = sampleGraph();
+    const nodes = SAMPLE_ITEMS.map((i) => g.get(i.ref)!);
+    const r = await findGaps(g, nodes);
+    expect(r.checked).toBe(7);
+    expect(r.gaps.map((x) => `${x.type} ${x.key}`)).toEqual(['no-goal SW-3', 'unverified SW-3']);
+    g.link('SW-3', 'TSR-2');
+    g.add({ key: 'T-9', kind: 'test', summary: 'balancing test' });
+    g.link('T-9', 'SW-3');
+    expect((await findGaps(g, nodes)).gaps).toEqual([]);
+  });
 });
 
 describe('helpers', () => {

@@ -7,6 +7,8 @@ import { JiraGraph } from './graph/jira';
 import { writer } from './atlassian';
 import { store } from './store';
 import * as svc from './service';
+import * as rovo from './agent/actions';
+import type { ActionPayload } from './agent/actions';
 import type { Deps } from './service';
 
 type Ctx = { accountId?: string; extension?: { issue?: { key?: string }; project?: { key?: string } } };
@@ -56,3 +58,20 @@ action('loadSample', (d, k, _p, ctx) => {
 action('dismissOnboarding', (d, k) => svc.dismissOnboarding(d, k));
 
 export const panelHandler = resolver.getDefinitions();
+
+/** Rovo actions: same deps, as the person chatting. Errors come back as text the agent can relay. */
+function rovoAction(name: string, run: (d: Deps, p: ActionPayload) => Promise<string>) {
+  return async (payload: ActionPayload) => {
+    try {
+      return await run(await deps(), payload ?? {});
+    } catch (e) {
+      console.error(`redline ${name} failed`, e);
+      return `Redline could not finish: ${explain(e)}`;
+    }
+  };
+}
+
+export const analyzeImpact = rovoAction('analyze-impact', rovo.analyzeImpact);
+export const requiredSignoffs = rovoAction('required-signoffs', rovo.requiredSignoffs);
+export const findSafetyGaps = rovoAction('find-safety-gaps', rovo.findSafetyGaps);
+export const publishImpactReport = rovoAction('publish-impact-report', rovo.publishImpactReport);

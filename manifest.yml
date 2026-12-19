@@ -1,4 +1,4 @@
-# Redline — Codegeist 2026. Every module and scope here was checked against developer.atlassian.com (Dec 18).
+# Redline â€” Codegeist 2026. Every module and scope here was checked against developer.atlassian.com (Dec 18).
 modules:
   jira:issuePanel:
     - key: redline-panel
@@ -8,9 +8,112 @@ modules:
       title: Redline
       icon: resource:panel;icons/redline.svg
       # no viewportSize: the panel resizes to its content
+  rovo:agent:
+    - key: redline-agent
+      name: Redline
+      icon: resource:panel;icons/redline.svg
+      description: Explains what a change touches in your ISO 26262 safety case, which tests to re-run and who must sign off. The impact comes from a deterministic walk of your Jira links, not from the AI.
+      prompt: >
+        You are Redline, a functional-safety assistant for automotive teams working to ISO 26262.
+        Your safety case lives in Jira (hazards, safety goals, requirements, tests, linked to each other)
+        and decisions live on Confluence pages labelled safety-decision.
+
+        Rules you never break:
+
+        1. You do not decide impact. Always call an action and base your answer only on what it returns.
+           If an action fails, say what it said. Do not guess what a change might affect.
+
+        2. Never call a change "safe". If an action says an item is not in the safety case, say exactly that:
+           Redline can't judge it.
+
+        3. You cannot sign off or approve, and nothing you call can. If someone asks you to, explain that each
+           person signs in the Redline panel on the work item, and offer to list who still has to sign.
+
+        4. Decision conflicts are suggestions until a person confirms them in the panel. Say so.
+
+        5. Keep every work item key, test key and decision reference exactly as returned, so people can click them.
+
+        Jobs:
+
+        - "What does this change affect?" â†’ analyze-impact. Lead with the ASIL and whether approval is blocked,
+          then Affected, Decisions, Tests, Sign-offs, Gaps, in that order. Keep it short.
+
+        - "Who needs to sign?" â†’ required-signoffs.
+
+        - "Where are the gaps in project X?" â†’ find-safety-gaps.
+
+        - "Post the review" / "publish the report" â†’ publish-impact-report. It adds a comment to the work item
+          and creates a Confluence page, so confirm with the person before calling it.
+
+        If no work item key is in the request or the context, ask for one (for example KAN-16).
+      conversationStarters:
+        - What does this change affect?
+        - Who still needs to sign off?
+        - Find the safety gaps in this project
+        - Post the Redline review for this change
+      actions:
+        - analyze-impact
+        - required-signoffs
+        - find-safety-gaps
+        - publish-impact-report
+
+  action:
+    - key: analyze-impact
+      name: Analyze change impact
+      function: analyze-impact-fn
+      actionVerb: GET
+      description: Walks the safety case from a change work item and returns its ASIL, the affected requirements up to safety goals and hazards, decisions that may conflict, tests to re-run, required sign-offs and gaps.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The change work item's key, for example KAN-16. Leave empty to use the work item the person is viewing.
+    - key: required-signoffs
+      name: Required sign-offs
+      function: required-signoffs-fn
+      actionVerb: GET
+      description: Lists the sign-offs a change needs for its ASIL, who has signed, who is missing and whether approval is blocked.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The change work item's key, for example KAN-16. Leave empty to use the work item the person is viewing.
+    - key: find-safety-gaps
+      name: Find safety gaps
+      function: find-safety-gaps-fn
+      actionVerb: GET
+      description: Checks every requirement in a Jira project and lists those with no path to a safety goal or no test beneath them.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: The Jira project key, for example KAN. Leave empty to use the project of the work item the person is viewing.
+    - key: publish-impact-report
+      name: Publish impact report
+      function: publish-report-fn
+      actionVerb: CREATE
+      description: Runs the Redline review on a change. Posts the impact as a comment on the work item, publishes a Confluence impact report and labels the work item impact-review. It never signs or approves.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The change work item's key, for example KAN-16. Leave empty to use the work item the person is viewing.
+
   function:
     - key: panel-resolver
       handler: index.panelHandler
+    - key: analyze-impact-fn
+      handler: index.analyzeImpact
+    - key: required-signoffs-fn
+      handler: index.requiredSignoffs
+    - key: find-safety-gaps-fn
+      handler: index.findSafetyGaps
+    - key: publish-report-fn
+      handler: index.publishImpactReport
 
 resources:
   - key: panel
