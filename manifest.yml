@@ -21,17 +21,17 @@ permissions:
     - storage:app
     - read:jira-work
     - write:jira-work
-    - read:jira-user                  # /rest/api/3/myself: the signer's display name
-    - read:confluence-content.all     # decision page bodies
-    - search:confluence               # CQL: label = "safety-decision"
-    - write:confluence-content        # page labels
+    - read:jira-user # /rest/api/3/myself: the signer's display name
+    - read:confluence-content.all # decision page bodies
+    - search:confluence # CQL: label = "safety-decision"
+    - write:confluence-content # page labels
     - read:confluence-space.summary
-    - write:confluence-space          # create the REDLINE space for the sample (falls back if refused)
-    - read:space:confluence           # v2 spaces list
+    - write:confluence-space # create the REDLINE space for the sample (falls back if refused)
+    - read:space:confluence # v2 spaces list
     - read:page:confluence
-    - write:page:confluence           # v2 create/update the impact report
+    - write:page:confluence # v2 create/update the impact report
 
 app:
   runtime:
     name: nodejs24.x
-  id: ari:cloud:ecosystem::app/REPLACE-BY-forge-register
+  id: ari:cloud:ecosystem::app/9a7ea354-1082-49ae-a844-01643cbc58d4
