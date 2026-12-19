@@ -26,6 +26,7 @@ export function setup(opts: { decisionsFail?: boolean; noRoles?: boolean } = {})
   const db = new Map<string, unknown>();
   if (!opts.noRoles) db.set('roles:CR', structuredClone(ROLE_MAP));
   const people: Record<string, { reporter?: string; assignee?: string }> = {};
+  const labelled: { key: string; summary: string; project: string }[] = [];   // work items with the sample label
   const store = {
     review: async (k: string) => structuredClone((db.get(`review:${k}`) as ReviewState) ?? { signatures: [], verdicts: {} }),
     saveReview: async (k: string, s: ReviewState) => { db.set(`review:${k}`, structuredClone(s)); },
@@ -57,10 +58,11 @@ export function setup(opts: { decisionsFail?: boolean; noRoles?: boolean } = {})
     groupsOf: async (a) => GROUPS[a] ?? [],
     pageByTitle: async (_s, title) => { calls.push(`find ${title}`); return title.startsWith('D-0') ? undefined : { id: `P-${title.slice(0, 3)}`, version: 1 }; },
     setDescription: async (k) => { calls.push(`describe ${k}`); },
+    sampleIssues: async () => structuredClone(labelled),
     people: async (k) => people[k] ?? {},
   };
   const d: Deps = { graph, store: store as never, writer, me: { accountId: 'acc-lena', name: 'Lena Fischer' }, site: 'https://acme.atlassian.net' };
-  return { d, calls, db, people };
+  return { d, calls, db, people, labelled };
 }
 
 // Sample loaded into a fake Jira under real-looking keys (BMS-1…): the engine must give the same answer.

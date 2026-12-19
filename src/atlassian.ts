@@ -85,6 +85,13 @@ export function writer(f: Fetchers) {
         await f.requestConfluence(route`/wiki/api/v2/spaces/${spaceId}/pages?${new URLSearchParams({ title, limit: '1' })}`), `Finding page "${title}"`);
       return r.results[0] ? { id: r.results[0].id, version: r.results[0].version?.number ?? 1 } : undefined;
     },
+    /** Work items carrying the sample label (an earlier install may have loaded them): key, summary, project. */
+    async sampleIssues(): Promise<{ key: string; summary: string; project: string }[]> {
+      const body = { jql: 'labels = "redline-sample" ORDER BY key ASC', fields: ['summary', 'project'], maxResults: 100 };
+      const r = await ok<{ issues: { key: string; fields: { summary: string; project: { key: string } } }[] }>(
+        await f.requestJira(route`/rest/api/3/search/jql`, post(body)), 'Finding the sample work items');
+      return r.issues.map((i) => ({ key: i.key, summary: i.fields.summary, project: i.fields.project.key }));
+    },
     async setDescription(key: string, adf: unknown) {
       await ok(await f.requestJira(route`/rest/api/3/issue/${key}`, put({ fields: { description: adf } })), `Updating ${key}`);
     },

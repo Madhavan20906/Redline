@@ -17,7 +17,7 @@ import type { AuditEntry } from './store';
 export interface Deps {
   graph: GraphSource & { decisionsFailed?: string; projectNodes?(projectKey: string): Promise<SafetyNode[]> };
   store: typeof realStore;
-  writer: Pick<Writer, 'groupsOf' | 'people' | 'pageByTitle' | 'setDescription' | 'comment' | 'addLabel' | 'createIssue' | 'issueType' | 'issueTypeId' | 'link' | 'remoteLink' | 'space' | 'createPage' | 'updatePage' | 'labelPage'>;
+  writer: Pick<Writer, 'groupsOf' | 'people' | 'pageByTitle' | 'setDescription' | 'sampleIssues' | 'comment' | 'addLabel' | 'createIssue' | 'issueType' | 'issueTypeId' | 'link' | 'remoteLink' | 'space' | 'createPage' | 'updatePage' | 'labelPage'>;
   me: { accountId: string; name: string };
   site: string;                       // e.g. https://acme.atlassian.net
   source?: 'teamwork-graph' | 'jira';
@@ -217,9 +217,26 @@ export const SAMPLE_VERSION = 2;
  * Brings a sample loaded by an older Redline up to date, in place and idempotently: structured decision
  * records, the superseded D-0, and "Changes:" lines on the change requests. Touches only the loader's own items.
  */
+/**
+ * A sample loaded by an earlier install (say a development install replaced by production) leaves no record in
+ * this install's storage. Rebuild the record from the labelled work items, but only on an exact, unambiguous match.
+ */
+async function adoptSample(d: Deps): Promise<SampleState | string> {
+  const found = await d.writer.sampleIssues();
+  const keys: Record<string, string> = {};
+  for (const it of SAMPLE_ITEMS) {
+    const hits = found.filter((f) => f.summary === it.summary);
+    if (hits.length !== 1) return hits.length ? `The sample is ambiguous: ${hits.length} work items are called "${it.summary}".` : 'No sample project is loaded on this site.';
+    keys[it.ref] = hits[0].key;
+  }
+  const projects = new Set(Object.values(keys).map((k) => k.split('-')[0]));
+  if (projects.size !== 1) return 'The sample work items are spread over several projects; load a fresh sample instead.';
+  return { version: 1, changeKey: keys['CR-1'], keys, projectKey: [...projects][0], at: new Date().toISOString() };
+}
+
 export async function upgradeSample(d: Deps): Promise<{ upgraded: boolean; message: string }> {
-  const sample = await d.store.sample();
-  if (!sample) return { upgraded: false, message: 'No sample project is loaded on this site.' };
+  const sample = (await d.store.sample()) ?? await adoptSample(d);
+  if (typeof sample === 'string') return { upgraded: false, message: sample };
   if ((sample.version ?? 1) >= SAMPLE_VERSION) return { upgraded: false, message: `The sample in ${sample.projectKey} is already up to date.` };
   const keyOf = (r: string) => sample.keys[r];
   for (const it of SAMPLE_ITEMS.filter((i) => i.kind === 'change' && sample.keys[i.ref])) await d.writer.setDescription(keyOf(it.ref), sampleDescription(it));

@@ -222,3 +222,18 @@ test('upgradeSample: updates an older sample in place once, creates the missing 
   expect((await svc.upgradeSample(d)).upgraded).toBe(false);                    // idempotent
   expect(calls).toEqual([]);
 });
+
+test('upgradeSample: adopts a sample an earlier install left behind, only on an exact match', async () => {
+  const { d, db, labelled, calls } = setup();
+  labelled.push(...SAMPLE_ITEMS.map((it, i) => ({ key: `BS-${i + 3}`, summary: it.summary, project: 'BS' })));
+  labelled.push({ key: 'BS-99', summary: SAMPLE_ITEMS[0].summary, project: 'BS' });          // a copy: ambiguous
+  const refused = await svc.upgradeSample(d);
+  expect(refused).toEqual({ upgraded: false, message: expect.stringContaining('ambiguous') });
+  expect(db.get('sample')).toBeUndefined();
+  expect(calls).toEqual([]);                                                                // nothing written
+  labelled.pop();
+  const r = await svc.upgradeSample(d);
+  expect(r.upgraded).toBe(true);
+  expect(db.get('sample')).toMatchObject({ projectKey: 'BS', changeKey: 'BS-17', loadedBy: 'acc-lena', version: 2, keys: { 'SW-1': 'BS-11', 'TSR-1': 'BS-9' } });
+  expect(calls).toContain('describe BS-17');
+});
