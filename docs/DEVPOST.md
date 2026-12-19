@@ -91,7 +91,7 @@ reported as "not in the safety case".
 - Measured, not claimed: 450 of 450 reviews on generated safety cases (up to 1,500 items, with cycles and
   orphans) match an independent oracle, and every single-link break in the sample is handled correctly.
   `npm run evidence` reproduces it (docs/EVIDENCE.md).
-- 107 tests in CI, including a copy guard that fails the build if anything Redline says calls a change safe,
+- 110 tests in CI, including a copy guard that fails the build if anything Redline says calls a change safe,
   approved or compliant.
 
 ## What we learned

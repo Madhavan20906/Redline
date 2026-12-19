@@ -129,7 +129,7 @@ Redline Reviewer (A2A) ─> Cloudflare Worker: verifies the Forge     │
 
 ```sh
 npm ci && npm --prefix static/panel ci
-npm test             # 107 tests; coverage 97.8% statements, 87.9% branches
+npm test             # 110 tests; coverage 97.8% statements, 87.9% branches
 npm run evidence     # oracle comparison → docs/EVIDENCE.md
 npm run typecheck
 npm run deploy       # builds the panel, then forge deploy

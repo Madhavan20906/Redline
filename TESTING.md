@@ -84,7 +84,7 @@ Ask: *"Raise the charge cutoff in src/charge/cutoff.c to 4.25 V"*.
 ## Run the checks yourself
 
 ```sh
-npm ci && npm test          # 107 tests: engine, REST client, agent protocol, token check, copy guard
+npm ci && npm test          # 110 tests: engine, REST client, agent protocol, token check, copy guard
 npm run evidence            # re-runs the oracle comparison and rewrites docs/EVIDENCE.md
 ```
 
