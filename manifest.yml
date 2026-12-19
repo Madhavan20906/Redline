@@ -205,7 +205,7 @@ modules:
           title: Proposed diff
           type: string
           required: false
-          description: The exact git diff the agent wants to apply. It is attached to the change request, people sign that patch, and after approval check_patch with changeKey accepts only this diff.
+          description: The exact git diff to apply. It is attached to the change request, people sign that patch, and after approval check_patch with changeKey accepts only this diff.
     - key: analyze-impact
       name: Analyze change impact
       function: analyze-impact-fn
@@ -255,7 +255,7 @@ modules:
       name: Check a patch
       function: check-patch-fn
       actionVerb: GET
-      description: 'Checks a unified diff against the safety case before it is applied. Maps hunks to C symbols and requirements via redline.trace.json, then returns per-hunk results, ASIL, tests, decisions, sign-offs, findings and a verdict. With changeKey it also checks the diff against the patch people approved on that change request: APPROVED_PATCH only for the exact approved diff, PATCH_MISMATCH otherwise.'
+      description: 'Checks a git diff against the safety case: per-hunk requirements, ASIL, tests, decisions, sign-offs and a verdict. With changeKey, APPROVED_PATCH only if it is the exact diff people approved on that change request, else PATCH_MISMATCH.'
       inputs:
         diff:
           title: Unified diff
