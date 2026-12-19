@@ -35,7 +35,7 @@ modules:
         3. You cannot sign off or approve, and nothing you call can. If someone asks you to, explain that each
            person signs in the Redline panel on the work item, and offer to list who still has to sign.
 
-        4. Decision conflicts are suggestions until a person confirms them in the panel. Say so.
+        4. Decision conflicts, even HIGH priority ones, stay findings until a person confirms them in the panel. Say so.
 
         5. Keep every work item key, test key and decision reference exactly as returned, so people can click them.
 
@@ -47,6 +47,14 @@ modules:
         - "Who needs to sign?" -> required-signoffs.
 
         - "Where are the gaps in project X?" -> find-safety-gaps.
+
+        - "Can this change proceed?" / "is it ready to release?" -> validate_release_readiness, then
+          investigate_decision_conflicts for any decision it lists. Use the release-readiness-investigation skill.
+
+        - "Investigate this change" -> the safety-impact-investigation skill. "Audit project X" -> the
+          safety-case-audit skill.
+
+        - "Show the trace" -> get_traceability_chain. "What policy applies?" -> get_safety_policy.
 
         - "Post the review" / "publish the report" -> publish-impact-report. It adds a comment to the work item
           and creates a Confluence page, so confirm with the person before calling it.
@@ -62,6 +70,14 @@ modules:
         - required-signoffs
         - find-safety-gaps
         - publish-impact-report
+        - validate_release_readiness
+        - investigate_decision_conflicts
+        - get_traceability_chain
+        - get_safety_policy
+      skills:
+        - safety-impact-investigation
+        - safety-case-audit
+        - release-readiness-investigation
 
   rovo:mcp:
     - key: redline-mcp
@@ -70,6 +86,11 @@ modules:
         - get_safety_context
         - check_change
         - open_change_request
+        - check_patch
+        - validate_release_readiness
+        - investigate_decision_conflicts
+        - get_traceability_chain
+        - get_safety_policy
         - analyze-impact
         - required-signoffs
         - find-safety-gaps
@@ -225,7 +246,122 @@ modules:
           required: false
           description: The change work item's key, for example KAN-16. Leave empty to use the work item the person is viewing.
 
+    - key: check_patch
+      name: Check a patch
+      function: check-patch-fn
+      actionVerb: GET
+      description: Checks a unified diff against the safety case before it is applied. Maps hunks to C symbols and requirements via redline.trace.json, then returns per-hunk results, ASIL, tests, decisions, sign-offs, findings and a verdict.
+      inputs:
+        diff:
+          title: Unified diff
+          type: string
+          required: true
+          description: git diff output for the proposed change, at most 200 KB.
+        traceMap:
+          title: Trace map
+          type: string
+          required: false
+          description: Contents of redline.trace.json from the repository root. Without it, files are matched through "Files:" lines only and the result asks for review.
+        description:
+          title: Change description
+          type: string
+          required: false
+          description: 'What the change does. Add "Changes: parameter = value unit" (for example "Changes: charge_cutoff_voltage = 4.25 V") so Redline can compare it with decision limits.'
+        baseRevision:
+          title: Base revision
+          type: string
+          required: false
+          description: The commit the diff is against.
+        commitsBehind:
+          title: Commits since the map was reviewed
+          type: integer
+          required: false
+          description: Output of git rev-list --count <map revision>..HEAD. Over the policy limit, the map counts as stale.
+    - key: validate_release_readiness
+      name: Validate release readiness
+      function: readiness-fn
+      actionVerb: GET
+      description: Reads the server-side gate for a change. Returns READY_FOR_HUMAN_APPROVAL, BLOCKED, APPROVED or NOT_IN_SAFETY_CASE with the assessment id, sign-offs, decision verdicts, test results, gaps, sign-offs voided by changes, and every blocker. It never approves.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The change work item's key, for example KAN-16. Leave empty to use the work item the person is viewing.
+    - key: investigate_decision_conflicts
+      name: Investigate decision conflicts
+      function: decisions-fn
+      actionVerb: GET
+      description: Lists the safety decisions behind a change, highest priority first (HIGH means an accepted limit is exceeded), with each decision record, the human verdict so far and superseded history.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The change work item's key, for example KAN-16. Leave empty to use the work item the person is viewing.
+    - key: get_traceability_chain
+      name: Get traceability chain
+      function: trace-fn
+      actionVerb: GET
+      description: Returns the trace a change sits in, from hazard and safety goal down through requirements to code files and tests, with ASIL, last test results, source links and missing links. Only retrieved links, nothing inferred.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The change work item's key, for example KAN-16. Leave empty to use the work item the person is viewing.
+    - key: get_safety_policy
+      name: Get safety policy
+      function: policy-fn
+      actionVerb: GET
+      description: Returns the example safety policy and the role-to-group mapping in force for a Jira project, with versions. It lists required sign-offs per ASIL, separation of duties and trace-map staleness limits. Not an ISO 26262 requirement.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: The Jira project key, for example KAN. Leave empty to use the project of the work item the person is viewing.
+
+  rovo:skill:
+    - key: safety-impact-investigation
+      source:
+        dir: skills/safety-impact-investigation
+      dependencies:
+        tools:
+          - analyze-impact
+          - get_traceability_chain
+          - investigate_decision_conflicts
+          - required-signoffs
+          - publish-impact-report
+    - key: safety-case-audit
+      source:
+        dir: skills/safety-case-audit
+      dependencies:
+        tools:
+          - find-safety-gaps
+          - get_traceability_chain
+          - get_safety_policy
+    - key: release-readiness-investigation
+      source:
+        dir: skills/release-readiness-investigation
+      dependencies:
+        tools:
+          - validate_release_readiness
+          - investigate_decision_conflicts
+          - required-signoffs
+          - get_safety_policy
+
   function:
+    - key: check-patch-fn
+      handler: index.checkPatch
+    - key: readiness-fn
+      handler: index.releaseReadiness
+    - key: decisions-fn
+      handler: index.investigateDecisions
+    - key: trace-fn
+      handler: index.traceabilityChain
+    - key: policy-fn
+      handler: index.safetyPolicy
     - key: twg-validate-fn
       handler: index.validateConnection
     - key: twg-change-fn

@@ -97,3 +97,61 @@ test('change request titles stay short: first sentence, word boundary', () => {
   expect(long.length).toBeLessThanOrEqual(101);
   expect(long.endsWith('word…')).toBe(true);
 });
+
+describe('investigation actions', () => {
+  const PEOPLE = [['acc-arjun', 'Arjun Mehta', 'owner'], ['acc-lena', 'Lena Fischer', 'safety-engineer'], ['acc-sam', 'Sam Okafor', 'safety-manager']] as const;
+
+  test('release readiness: BLOCKED with every blocker, then READY only when the gate opens; never approves', async () => {
+    const { d, db } = setup();
+    const before = await act.releaseReadiness(d, { issueKey: 'CR-1' });
+    expect(before).toMatch(/^Release readiness for CR-1: BLOCKED\./);
+    expect(before).toContain('Waiting for owner, safety engineer and safety manager sign-off.');
+    expect(before).toContain('D-1 high priority, not reviewed');
+    const data = JSON.parse(before.split('\nData: ')[1]);
+    expect(data).toMatchObject({ status: 'BLOCKED', missingRoles: ['owner', 'safety-engineer', 'safety-manager'], unreviewedDecisions: ['D-1'] });
+    for (const [accountId, name, role] of PEOPLE) { d.me = { accountId, name }; await svc.sign(d, 'CR-1', role); }
+    await svc.verdict(d, 'CR-1', 'D-1', 'no-conflict');
+    const ready = await act.releaseReadiness(d, { issueKey: 'CR-1' });
+    expect(ready).toMatch(/: READY_FOR_HUMAN_APPROVAL\./);
+    expect(db.get('review:CR-1')).not.toHaveProperty('approval');
+  });
+
+  test('release readiness: a confirmed conflict and missing test results are release blockers', async () => {
+    const { d } = setup();
+    await svc.verdict(d, 'CR-1', 'D-1', 'conflict');
+    const t = await act.releaseReadiness(d, { issueKey: 'CR-1' });
+    expect(t).toContain('Confirmed conflict with D-1');
+    expect(t).toContain('No passing result recorded for T-1 and T-2');
+  });
+
+  test('decision investigation: priority, record, verdict state and history', async () => {
+    const { d } = setup();
+    const t = await act.investigateDecisions(d, { issueKey: 'CR-1' });
+    expect(t).toContain('D-1 Charge cutoff voltage: HIGH. The change sets charge_cutoff_voltage to 4.25 V, outside the accepted limit ≤ 4.2 V.');
+    expect(t).toContain('Record: status accepted, charge_cutoff_voltage ≤ 4.2 V, approved by Tomás Ruiz (sample).');
+    expect(t).toContain('Not reviewed yet.');
+    expect(t).toContain('History (superseded, not conflicts): D-0 Initial charge cutoff.');
+    const { d: down } = setup({ decisionsFail: true });
+    expect(await act.investigateDecisions(down, { issueKey: 'CR-1' })).toMatch(/could not be checked.*Approval stays blocked/);
+  });
+
+  test('traceability chain: hazard first, code and tests, the link to the change, and missing links', async () => {
+    const { d } = setup();
+    const t = await act.traceabilityChain(d, { issueKey: 'CR-1' });
+    const lines = t.split('\n');
+    expect(lines[1]).toMatch(/^- HAZARD H-1/);
+    expect(t).toContain('TSR TSR-1: Cut off charging at 4.20 V ±10 mV within 100 ms ← linked to the change');
+    expect(t).toContain('Code: src/charge/cutoff.c');
+    const gap = await act.traceabilityChain(d, { issueKey: 'CR-2' });
+    expect(gap).toMatch(/Missing links: .*SW-3/);
+  });
+
+  test('safety policy: example policy, versions, and the missing role mapping stated plainly', async () => {
+    const { d } = setup();
+    const t = await act.safetyPolicy(d, { projectKey: 'CR' });
+    expect(t).toMatch(/Redline default \(example\), version 2\. Example defaults, not an ISO 26262 requirement/);
+    expect(t).toContain('Owner → group bms-owners');
+    const { d: none } = setup({ noRoles: true });
+    expect(await act.safetyPolicy(none, { projectKey: 'CR' })).toContain('No role mapping: nobody can sign');
+  });
+});

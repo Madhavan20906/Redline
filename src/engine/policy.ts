@@ -10,12 +10,15 @@ export interface SafetyPolicy {
   matrix: ApprovalMatrix;
   separateRoles: boolean;      // true: each required role needs a different person
   independent: Role[];         // roles the change's reporter and assignee may not sign
+  mapMaxAgeDays: number;       // a trace map reviewed longer ago than this is a finding
+  mapMaxCommitsBehind: number; // ...or more commits behind the base revision than this
   note: string;
 }
 
 export const DEFAULT_POLICY: SafetyPolicy = {
   id: 'redline-default', version: 2, name: 'Redline default (example)', matrix: DEFAULT_MATRIX, separateRoles: true,
   independent: ['safety-engineer', 'safety-manager'],
+  mapMaxAgeDays: 180, mapMaxCommitsBehind: 200,
   note: 'Example defaults, not an ISO 26262 requirement: owner signs everything, a safety engineer from ASIL A, a safety manager from ASIL C. Each role needs a different person; the change author and assignee may not sign as safety engineer or safety manager.',
 };
 

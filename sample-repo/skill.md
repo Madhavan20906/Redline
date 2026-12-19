@@ -1,15 +1,53 @@
-# Redline: check the safety case before editing
+# Redline: check the safety case before applying a change
 
 This repository is safety-relevant firmware (invented sample for the Redline demo). Its ISO 26262 safety
-case lives in Jira and is served by the Redline MCP server.
+case lives in Jira and is served by the Redline MCP server. `redline.trace.json` maps requirements to the
+functions and macros that implement them (schema: `redline.trace.schema.json`).
 
-Before editing any file under `src/`:
+## Protocol
 
-1. Call `check_change` with the file path and one sentence describing the edit.
-2. If it says the file is not in the safety case, edit as usual.
-3. If it returns an ASIL (or says safety relevance is unknown), **do not edit the file**. Call
-   `open_change_request` with the same path and description, then tell the user the change request key
-   and who has to sign off. Edit only after the change request is approved in Jira.
+Follow it for every change under `src/`, in this order:
 
-Never sign off or approve anything, and never describe a change as "safe". Redline's answer comes from a
-deterministic walk of the safety case: report it as it is.
+1. **Propose.** Write the change as a diff, but do not apply it yet (`git diff` of a scratch edit you then
+   revert, or the patch you intend to apply).
+2. **Assess.** Call `check_patch` with:
+   - `diff`: the unified diff,
+   - `traceMap`: the contents of `redline.trace.json`,
+   - `baseRevision`: `git rev-parse HEAD`,
+   - `commitsBehind`: `git rev-list --count <map revision>..HEAD` when the map's revision is a commit,
+   - `description`: one sentence, plus `Changes: parameter = value unit` for any tuned value
+     (for example `Changes: charge_cutoff_voltage = 4.25 V`).
+3. **Read the verdict** (first line, and the JSON `Data:` line):
+   - `NOT_IN_SAFETY_CASE`: Redline can't judge it. Apply it with your normal review. Do not describe it
+     as safe.
+   - `CHANGE_REQUEST_REQUIRED`: do not apply it. Go to step 4.
+   - `REQUIRES_REVIEW`: do not apply it. Some of it could not be mapped with confidence, or the map is
+     stale, or the requirement has no safety goal. Go to step 4 and quote the findings.
+4. **Open a review.** Call `open_change_request` with the main file path and the same description. Tell
+   the user the change request key, the decisions (with priority) and who must sign off.
+5. **Wait for people.** Redline never signs or approves, and neither do you. Sign-offs happen in the Redline
+   panel on the work item, by people mapped to each role.
+6. **Verify before applying.** Call `validate_release_readiness` with the change request key. Apply the
+   change only when it says `APPROVED`. If it says the assessment changed since people signed, the change
+   needs signing again.
+
+## What this does and does not enforce
+
+This file is policy advice to the coding agent. The Redline MCP tools give the agent the facts and refuse
+to sign or approve. Nothing here stops a person or a misbehaving agent from editing files directly: for
+that, protect the branch (required review, CODEOWNERS) or add a CI step that runs the same check and fails
+when the change request for a safety-relevant diff is not approved.
+
+## Sample changes
+
+`changes/` holds diffs to try (all apply to this repo):
+
+| Diff | Expected verdict |
+|---|---|
+| `cutoff-raise.diff` (with `Changes: charge_cutoff_voltage = 4.25 V`) | CHANGE_REQUEST_REQUIRED, ASIL C, D-1 HIGH conflict |
+| `cutoff-logging.diff` | maps through the hunk header to `charge_cutoff_required`; without that header it is an UNMAPPED hunk in a mapped file, REQUIRES_REVIEW |
+| `threshold-lower.diff` | REQUIRES_REVIEW: SW-3 has no safety goal |
+| `supervisor-fallback.diff` | CHANGE_REQUEST_REQUIRED, ASIL B, re-run T-3 |
+| `theme-colour.diff` | NOT_IN_SAFETY_CASE |
+
+`check_change` and `get_safety_context` (file path only) still work for a quick look at one file.

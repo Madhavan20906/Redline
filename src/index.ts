@@ -9,6 +9,7 @@ import { store } from './store';
 import * as svc from './service';
 import * as admin from './admin';
 import * as rovo from './agent/actions';
+import * as patch from './agent/patch';
 import type { ActionPayload } from './agent/actions';
 import type { Deps } from './service';
 
@@ -104,6 +105,11 @@ export const publishImpactReport = rovoAction('publish-impact-report', rovo.publ
 export const getSafetyContext = rovoAction('get_safety_context', rovo.getSafetyContext);
 export const checkChange = rovoAction('check_change', rovo.checkChange);
 export const openChangeRequest = rovoAction('open_change_request', rovo.openChangeRequest);
+export const checkPatch = rovoAction('check_patch', patch.checkPatch);
+export const releaseReadiness = rovoAction('release-readiness', rovo.releaseReadiness);
+export const investigateDecisions = rovoAction('investigate-decisions', rovo.investigateDecisions);
+export const traceabilityChain = rovoAction('traceability-chain', rovo.traceabilityChain);
+export const safetyPolicy = rovoAction('safety-policy', rovo.safetyPolicy);
 
 // Teamwork Graph connector: external safety evidence → documents linked to Jira work items.
 export { validateConnection, onConnectionChange, taskRunner } from './connector';

@@ -26,6 +26,8 @@ test('limits: max, min, range, units; nonsense is refused', () => {
 test('change proposals are read from "Changes:" lines', () => {
   expect(parseProposals('Why\nChanges: charge_cutoff_voltage = 4.25 V; balancing_start_threshold -> 15 mV\nChanges: bad line'))
     .toEqual([{ parameter: 'charge_cutoff_voltage', value: 4.25, unit: 'V' }, { parameter: 'balancing_start_threshold', value: 15, unit: 'mV' }]);
+  expect(parseProposals('Raise it. Changes: charge_cutoff_voltage = 4.25 V')).toHaveLength(1);
+  expect(parseProposals('No changes: here')).toEqual([]);
 });
 
 test('HIGH: the proposed value is outside an accepted limit, with both references in the reason', () => {

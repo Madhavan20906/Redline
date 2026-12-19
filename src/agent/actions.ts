@@ -2,7 +2,7 @@
 // The engine decides; these only read it out. None of them signs or approves for anyone.
 import { analyze, findGaps, RedlineError } from '../engine/walk';
 import { normalizePath } from '../engine/files';
-import { buildPanel, sendReview } from '../service';
+import { buildPanel, policyFor, roleMapFor, sendReview } from '../service';
 import type { Deps } from '../service';
 import { gate, PanelData, requiredRoles, signoffRows } from '../panel/view';
 import { ROLE_LABEL } from '../engine/signoffs';
@@ -150,4 +150,90 @@ export async function openChangeRequest(d: Deps, p: ActionPayload): Promise<stri
   const url = review.review?.reportUrl;
   return [`Opened change request ${key}, linked to ${list(start.map((n) => n.key))}, and posted the Redline review${url ? ` (report: ${url})` : ''}.`,
     plainText(review), `Wait until ${key} is approved before editing ${path}.`, PEOPLE_SIGN].join('\n');
+}
+
+// ---- Investigation actions (Rovo skills and MCP): read-only, same engine and gate as the panel. ----
+
+/** Release readiness: the gate, read from the server-side state. READY only when the panel would let someone approve. */
+export async function releaseReadiness(d: Deps, p: ActionPayload): Promise<string> {
+  const key = issueKeyOf(p);
+  const panel = await buildPanel(d, key);
+  const g = gate(panel);
+  const r = panel.result;
+  const status = panel.approval ? 'APPROVED' : r.relevance === 'not-in-safety-case' ? 'NOT_IN_SAFETY_CASE' : g.canApprove ? 'READY_FOR_HUMAN_APPROVAL' : 'BLOCKED';
+  const unreviewed = r.decisions.filter((x) => !panel.verdicts[x.id]);
+  const confirmed = r.decisions.filter((x) => panel.verdicts[x.id]?.verdict === 'conflict');
+  const untested = r.reverify.filter((t) => !t.lastResult || !/pass/i.test(t.lastResult));
+  const out = [
+    `Release readiness for ${key}: ${status}.`,
+    `Assessment ${panel.assessment?.id ?? 'n/a'} (engine ${panel.assessment?.engine ?? 'n/a'}, policy ${panel.policy ? `${panel.policy.name} v${panel.policy.version}` : 'n/a'}, roles ${panel.roleMap ? `v${panel.roleMap.version}` : 'not configured'}).`,
+    `- ASIL: ${asilLabel(r.highestAsil)}. Safety goals: ${list(r.goals.map((x) => x.key)) || 'none'}.`,
+    `- Sign-offs: ${signoffRows(panel).map((x) => `${x.label} ${x.signed ? `signed by ${x.signed.by}` : 'missing'}`).join('; ') || 'none required'}.`,
+    `- Decisions: ${r.decisions.length ? r.decisions.map((x) => `${x.title.split(' ')[0]} ${x.priority ?? ''} priority, ${panel.verdicts[x.id] ? panel.verdicts[x.id].verdict : 'not reviewed'}`).join('; ') : 'none linked'}.`,
+    `- Tests to re-run: ${r.reverify.length ? r.reverify.map((t) => `${t.key} (${t.lastResult ?? 'no result recorded'})`).join(', ') : 'none'}.`,
+    `- Gaps: ${r.gaps.length ? r.gaps.map((x) => x.message).join(' ') : 'none'}.`,
+  ];
+  if (panel.invalidated) out.push(`- Changed since people signed: ${panel.invalidated.changes.join(' ') || 'the assessment changed'} ${panel.invalidated.signatures} sign-off(s) no longer count.`);
+  const blockers = [...g.reasons];
+  if (confirmed.length) blockers.push(`Confirmed conflict with ${list(confirmed.map((x) => x.title.split(' ')[0]))}: the change contradicts an accepted decision; resolve it before release.`);
+  if (untested.length) blockers.push(`No passing result recorded for ${list(untested.map((t) => t.key))}. Re-run before release.`);
+  out.push(blockers.length ? `Blockers:\n${blockers.map((b) => `- ${b}`).join('\n')}` : 'No blockers recorded. A person still has to approve in the panel.');
+  out.push(PEOPLE_SIGN);
+  out.push(`Data: ${JSON.stringify({ schema: 'redline-readiness/1', issueKey: key, status, assessment: panel.assessment?.id, blockers,
+    missingRoles: g.missingRoles, unreviewedDecisions: unreviewed.map((x) => x.title.split(' ')[0]), invalidated: panel.invalidated ?? null })}`);
+  return out.join('\n');
+}
+
+/** Decisions behind a change, with priority, reason, the human verdict so far, and superseded history. */
+export async function investigateDecisions(d: Deps, p: ActionPayload): Promise<string> {
+  const key = issueKeyOf(p);
+  const panel = await buildPanel(d, key);
+  const r = panel.result;
+  if (!panel.decisionsReadable) return `Decisions for ${key} could not be checked: Redline can't read the Confluence pages labelled safety-decision. Approval stays blocked until it can.`;
+  if (!r.decisions.length && !r.history?.length) return `No decision page is linked to the items ${key} affects.`;
+  const out = [`Decisions for ${key} (highest priority first). Every one needs a person to confirm or dismiss it in the panel:`];
+  for (const x of r.decisions) {
+    const v = panel.verdicts[x.id];
+    const rec = x.record;
+    out.push(`- ${x.title}${x.url ? ` (${x.url})` : ''}: ${(x.priority ?? 'low').toUpperCase()}. ${x.reason ?? ''}`
+      + `${rec ? ` Record: status ${rec.status}${rec.constraint ? `, ${rec.constraint.parameter} ${rec.constraint.min !== undefined ? `≥ ${rec.constraint.min} ` : ''}${rec.constraint.max !== undefined ? `≤ ${rec.constraint.max} ` : ''}${rec.constraint.unit}` : ''}${rec.approver ? `, approved by ${rec.approver}` : ''}.` : ''}`
+      + ` ${v ? `${v.verdict === 'conflict' ? 'Conflict confirmed' : 'Dismissed as not a conflict'} by ${v.by}, ${v.at.slice(0, 10)}.` : 'Not reviewed yet.'}`);
+  }
+  if (r.history?.length) out.push(`History (superseded, not conflicts): ${r.history.map((x) => x.title).join(', ')}.`);
+  return out.join('\n');
+}
+
+/** The trace from hazard down to code and tests, with how each item was reached. */
+export async function traceabilityChain(d: Deps, p: ActionPayload): Promise<string> {
+  const key = issueKeyOf(p);
+  const panel = await buildPanel(d, key);
+  const r = panel.result;
+  if (r.relevance === 'not-in-safety-case') return `${key} is not linked to any safety-case item, so there is no chain to show. Redline can't judge it.`;
+  const order = ['hazard', 'goal', 'fsr', 'tsr', 'swreq', 'hwreq', 'test'];
+  const all = [...r.hazards, ...r.goals, ...r.affected, ...r.reverify].filter((n, i, a) => a.findIndex((m) => m.key === n.key) === i)
+    .sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.key.localeCompare(b.key));
+  const start = new Set(r.start.map((n) => n.key));
+  const out = [`Trace for ${key} (${asilLabel(r.highestAsil)}). Read from ${panel.source === 'teamwork-graph' ? 'the Teamwork Graph' : 'Jira issue links'}; every line is a retrieved link, nothing inferred:`];
+  for (const n of all) {
+    out.push(`- ${n.kind.toUpperCase()} ${n.key}: ${n.summary}${n.asil ? ` [ASIL ${n.asil}]` : ''}${start.has(n.key) ? ' ← linked to the change' : ''}`
+      + `${n.files?.length ? ` Code: ${n.files.join(', ')} (from its "Files:" line).` : ''}${n.lastResult ? ` Last result: ${n.lastResult}.` : ''}${n.url ? ` ${n.url}` : ''}`);
+  }
+  if (r.gaps.length) out.push(`Missing links: ${r.gaps.map((g) => g.message).join(' ')}`);
+  if (r.truncated) out.push('The walk hit the 500-item limit; the chain may be incomplete.');
+  return out.join('\n');
+}
+
+/** The policy and role mapping in force for a project: example defaults, never an ISO requirement. */
+export async function safetyPolicy(d: Deps, p: ActionPayload): Promise<string> {
+  const project = projectKeyOf(p);
+  const [policy, roles] = await Promise.all([policyFor(d, project), roleMapFor(d, project)]);
+  const m = policy.matrix;
+  return [
+    `Safety policy for ${project}: ${policy.name}, version ${policy.version}. ${policy.note}`,
+    `Required sign-offs: QM ${list(m.QM.map((x) => ROLE_LABEL[x]))}; A ${list(m.A.map((x) => ROLE_LABEL[x]))}; B ${list(m.B.map((x) => ROLE_LABEL[x]))}; C ${list(m.C.map((x) => ROLE_LABEL[x]))}; D ${list(m.D.map((x) => ROLE_LABEL[x]))}; unknown ASIL ${list(m.unknown.map((x) => ROLE_LABEL[x]))}.`,
+    `One person per role: ${policy.separateRoles ? 'yes' : 'no'}. Independent of the change author and assignee: ${policy.independent.length ? list(policy.independent.map((x) => ROLE_LABEL[x])) : 'none'}.`,
+    `Trace map: stale after ${policy.mapMaxAgeDays} days or ${policy.mapMaxCommitsBehind} commits behind.`,
+    roles ? `Role mapping version ${roles.version}, set by ${roles.by}: ${(Object.keys(roles.roles) as (keyof typeof roles.roles)[]).map((r) => `${ROLE_LABEL[r]} → ${[...roles.roles[r].groups.map((g) => `group ${g}`), ...roles.roles[r].users.map(() => 'the sample loader')].join(', ')}`).join('; ')}.`
+      : 'No role mapping: nobody can sign in this project until a Jira admin maps roles in Apps → Redline settings.',
+  ].join('\n');
 }

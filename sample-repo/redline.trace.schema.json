@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Madhavan20906/Redline/sample-repo/redline.trace.schema.json",
+  "title": "Redline trace map",
+  "description": "Maps safety requirements (Jira work item keys) to code. Redline enforces these rules in src/engine/patch.ts parseTraceMap.",
+  "type": "object",
+  "required": ["schema", "revision", "reviewedAt", "owner", "mappings"],
+  "properties": {
+    "schema": { "const": "redline-trace/1" },
+    "revision": { "type": "string", "minLength": 1, "description": "Repository revision at which the map was last reviewed." },
+    "reviewedAt": { "type": "string", "format": "date", "description": "Date of that review. Older than the policy limit is a finding." },
+    "owner": { "type": "string", "minLength": 1 },
+    "mappings": {
+      "type": "array", "minItems": 1, "maxItems": 2000,
+      "items": {
+        "type": "object",
+        "required": ["requirement", "files"],
+        "properties": {
+          "requirement": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,19}-\\d+$" },
+          "files": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "maxLength": 300 }, "description": "Paths or globs (* within a segment, ** across)." },
+          "symbols": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z_]\\w{0,127}$" }, "description": "Functions and macros. With symbols, hunks outside them are UNMAPPED." },
+          "lines": { "type": "array", "items": { "type": "array", "prefixItems": [{ "type": "integer", "minimum": 1 }, { "type": "integer", "minimum": 1 }], "minItems": 2, "maxItems": 2 } },
+          "owner": { "type": "string" },
+          "reviewedRevision": { "type": "string" }
+        }
+      }
+    }
+  }
+}

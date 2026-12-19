@@ -79,7 +79,7 @@ export function parseRecord(storage: string): DecisionRecord | { error: string }
 export function parseProposals(text: string | undefined | null): Proposal[] {
   const out: Proposal[] = [];
   for (const line of (text ?? '').split(/\r?\n/)) {
-    const m = /^\s*changes\s*:\s*(.+)$/i.exec(line);
+    const m = /(?:^|[.;!?]\s)\s*changes\s*:\s*(.+)$/i.exec(line);   // own line, or after a sentence
     if (!m) continue;
     for (const part of m[1].split(/[;,]/)) {
       const p = new RegExp(`^\\s*([a-z][a-z0-9_.]{0,63})\\s*(?:=|→|->|to)\\s*${NUM}\\s*${UNIT}\\s*$`, 'i').exec(part);

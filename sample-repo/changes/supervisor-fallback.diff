@@ -1,0 +1,11 @@
+diff --git a/src/soc/supervisor.c b/src/soc/supervisor.c
+--- a/src/soc/supervisor.c
++++ b/src/soc/supervisor.c
+@@ -5,5 +5,6 @@
+ 
+ int16_t soc_estimate(int16_t nn_soc, int16_t kalman_soc, int nn_fault)
+ {
+-    return nn_fault ? kalman_soc : nn_soc;   /* D-2: Kalman fallback always present */
++    if (nn_fault) return kalman_soc;          /* D-2: Kalman fallback always present */
++    return (int16_t)((nn_soc + kalman_soc) / 2);
+ }

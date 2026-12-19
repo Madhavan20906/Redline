@@ -1,0 +1,11 @@
+diff --git a/src/charge/cutoff.c b/src/charge/cutoff.c
+--- a/src/charge/cutoff.c
++++ b/src/charge/cutoff.c
+@@ -15,5 +15,6 @@ bool charge_cutoff_required(uint16_t max_cell_mv)
+ void charge_log_cutoff(uint16_t max_cell_mv)
+ {
+-    (void)max_cell_mv;
++    if (max_cell_mv > 4300u)
++        return;
+     cutoff_events++;
+ }
