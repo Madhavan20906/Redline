@@ -86,7 +86,7 @@ modules:
 
   endpoint:
     - key: redline-reviewer-ep
-      remote: redline-reviewer
+      remote: reviewer-worker
       route:
         path: /a2a
       auth:
@@ -203,7 +203,7 @@ modules:
       handler: index.openChangeRequest
 
 remotes:
-  - key: redline-reviewer
+  - key: reviewer-worker
     baseUrl: https://redline-reviewer.redline-reviewer.workers.dev
     operations:
       - compute # processes data, stores nothing
