@@ -3,6 +3,8 @@ import { analyze } from '../../../../src/engine/walk';
 import { MemoryGraph } from '../../../../src/engine/memory';
 import { excerptFor } from '../../../../src/engine/decisions';
 import { SAMPLE_DECISIONS, SAMPLE_ITEMS } from '../../../../src/seed/sample';
+import { sampleDecision } from '../../../../src/seed/content';
+import { parseProposals } from '../../../../src/engine/conflicts';
 import type { PanelData } from '../../../../src/panel/view';
 import type { Api } from '../api';
 
@@ -11,11 +13,11 @@ const OWNERS: Record<string, string> = { 'TSR-1': 'Arjun Mehta', 'TSR-2': 'Priya
 function graph() {
   return new MemoryGraph(
     SAMPLE_ITEMS.map((i) => ({
-      key: i.ref, kind: i.kind, summary: i.summary, asil: i.asil, files: i.files, owner: OWNERS[i.ref],
+      key: i.ref, kind: i.kind, summary: i.summary, asil: i.asil, files: i.files, owner: OWNERS[i.ref], proposals: i.kind === 'change' ? parseProposals(i.details) : undefined,
       lastResult: i.details?.startsWith('Last result') ? 'Passed 2 Dec' : undefined, url: `#${i.ref}`,
     })),
     SAMPLE_ITEMS.flatMap((i) => i.links.map((l) => [i.ref, l] as [string, string])),
-    SAMPLE_DECISIONS.map((d) => ({ id: d.ref, title: d.title, url: '#', excerpt: excerptFor(`Decision: ${d.decision}`), linkedKeys: d.links, date: d.date })),
+    SAMPLE_DECISIONS.map((d) => ({ ...sampleDecision(d), url: '#', excerpt: excerptFor(`Decision: ${d.decision}`) })),
   );
 }
 

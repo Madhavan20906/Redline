@@ -1,12 +1,13 @@
 import { analyze } from '../src/engine/walk';
 import { MemoryGraph } from '../src/engine/memory';
 import { SAMPLE_DECISIONS, SAMPLE_ITEMS } from '../src/seed/sample';
+import { sampleDecision } from '../src/seed/content';
 import { gate, impactTree, PanelData, signoffRows } from '../src/panel/view';
 
 const graph = () => new MemoryGraph(
   SAMPLE_ITEMS.map((i) => ({ key: i.ref, kind: i.kind, summary: i.summary, asil: i.asil, files: i.files })),
   SAMPLE_ITEMS.flatMap((i) => i.links.map((l) => [i.ref, l] as [string, string])),
-  SAMPLE_DECISIONS.map((d) => ({ id: d.ref, title: d.title, linkedKeys: d.links })),
+  SAMPLE_DECISIONS.map((d) => sampleDecision(d)),
 );
 
 async function panel(key: string, extra: Partial<PanelData> = {}): Promise<PanelData> {

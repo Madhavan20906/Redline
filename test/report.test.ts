@@ -1,15 +1,17 @@
 import { analyze } from '../src/engine/walk';
+import { parseProposals } from '../src/engine/conflicts';
 import { MemoryGraph } from '../src/engine/memory';
 import { SAMPLE_DECISIONS, SAMPLE_ITEMS } from '../src/seed/sample';
+import { sampleDecision } from '../src/seed/content';
 import { PanelData } from '../src/panel/view';
 import { affectedChain, plainText, sections, SECTION_ORDER } from '../src/report/text';
 import { reviewComment } from '../src/report/comment';
 import { esc, reportBody } from '../src/report/confluence';
 
 const graph = () => new MemoryGraph(
-  SAMPLE_ITEMS.map((i) => ({ key: i.ref, kind: i.kind, summary: i.summary, asil: i.asil, files: i.files, owner: i.ref === 'TSR-1' ? 'Arjun Mehta' : undefined })),
+  SAMPLE_ITEMS.map((i) => ({ key: i.ref, kind: i.kind, summary: i.summary, asil: i.asil, files: i.files, owner: i.ref === 'TSR-1' ? 'Arjun Mehta' : undefined, proposals: parseProposals(i.details) })),
   SAMPLE_ITEMS.flatMap((i) => i.links.map((l) => [i.ref, l] as [string, string])),
-  SAMPLE_DECISIONS.map((d) => ({ id: d.ref, title: d.title, date: d.date, excerpt: d.decision, linkedKeys: d.links })),
+  SAMPLE_DECISIONS.map((d) => sampleDecision(d)),
 );
 async function data(input: { changeKey?: string; filePath?: string }, extra: Partial<PanelData> = {}): Promise<PanelData> {
   return {
@@ -20,11 +22,13 @@ async function data(input: { changeKey?: string; filePath?: string }, extra: Par
   };
 }
 
-test('CR-1 sections: same order, chain up to the hazard, D-1 quoted as a suggestion', async () => {
+test('CR-1 sections: same order, chain up to the hazard, D-1 quoted as a high-priority conflict', async () => {
   const s = sections(await data({ changeKey: 'CR-1' }));
   expect(s.map((x) => x.title)).toEqual([...SECTION_ORDER]);
   expect(s[0].text).toBe('TSR-1 → FSR-1 → safety goal SG-1 (ASIL C) → hazard H-1. Code: src/charge/cutoff.c.');
-  expect(s[1].text).toContain('May conflict with D-1 (Mar 2026): "Cutoff stays at 4.20 V');
+  expect(s[1].text).toContain('Conflicts with D-1 (Mar 2026), high priority: "Cutoff stays at 4.20 V');
+  expect(s[1].text).toContain('outside the accepted limit ≤ 4.2 V');
+  expect(s[1].text).toContain('History, not conflicts: D-0 (superseded).');
   expect(s[1].text).toContain('suggestion, please confirm');
   expect(s[2].text).toBe('Re-run T-1 and T-2.');
   expect(s[3].text).toBe('Needed from owner, safety engineer and safety manager.');

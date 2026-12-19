@@ -299,10 +299,12 @@ function Impact({ d, busy, act, open, openUrl }: { d: PanelData; busy: Busy; act
               <div className="decision-head">
                 <span className="mono-sm">{decisionRef(x.title)}{x.date && ` · ${monthYear.format(new Date(x.date))}`}</span>
                 {v ? <Pill tone={v.verdict === 'conflict' ? 'warning' : 'neutral'}>{v.verdict === 'conflict' ? 'Conflict confirmed' : 'Not a conflict'}</Pill>
-                  : <Pill tone="neutral">May conflict · suggestion</Pill>}
+                  : x.priority === 'high' ? <Pill tone="danger">Conflict · high priority</Pill>
+                    : <Pill tone={x.priority === 'medium' ? 'warning' : 'neutral'}>May conflict · {x.priority ?? 'low'} priority</Pill>}
               </div>
               <p className="decision-title">{x.title.replace(/^\S+\s/, '')}</p>
               {x.excerpt && <blockquote>{x.excerpt}</blockquote>}
+              {x.reason && <p className={x.priority === 'high' ? 'decision-reason decision-reason-high' : 'decision-reason'}>{x.reason}</p>}
               {v && <p className="meta">Marked by {v.by}, {whenShort(v.at)}</p>}
               <div className="decision-actions">
                 {!approved && (['conflict', 'no-conflict'] as Verdict[]).map((opt) => (
@@ -316,6 +318,7 @@ function Impact({ d, busy, act, open, openUrl }: { d: PanelData; busy: Busy; act
             </article>
           );
         })}
+        {!!r.history?.length && <p className="meta">History, not conflicts: {r.history.map((x) => `${decisionRef(x.title)} (superseded)`).join(', ')}</p>}
       </Section>
 
       <Section title="Tests to re-run" count={r.reverify.length} open={!settled}

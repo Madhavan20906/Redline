@@ -2,6 +2,7 @@ import { analyze, findGaps, maxAsil, RedlineError } from '../src/engine/walk';
 import { MemoryGraph } from '../src/engine/memory';
 import { LEVEL, SafetyNode } from '../src/engine/model';
 import { SAMPLE_DECISIONS, SAMPLE_ITEMS } from '../src/seed/sample';
+import { sampleDecision } from '../src/seed/content';
 import { randomCase } from '../src/seed/random';
 import { approvalState, requiredSignoffs } from '../src/engine/signoffs';
 import { normalizePath, parseFiles, samePath } from '../src/engine/files';
@@ -12,7 +13,7 @@ function sampleGraph() {
     key: i.ref, kind: i.kind, summary: i.summary, asil: i.asil, files: i.files, owner: 'Priya (sample)',
   }));
   const links = SAMPLE_ITEMS.flatMap((i) => i.links.map((l) => [i.ref, l] as [string, string]));
-  const decisions = SAMPLE_DECISIONS.map((d) => ({ id: d.ref, title: d.title, excerpt: d.decision, linkedKeys: d.links }));
+  const decisions = SAMPLE_DECISIONS.map((d) => sampleDecision(d));
   return new MemoryGraph(nodes, links, decisions);
 }
 const keys = (ns: { key: string }[]) => ns.map((n) => n.key);

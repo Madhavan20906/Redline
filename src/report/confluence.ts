@@ -60,12 +60,14 @@ export function reportBody({ data: d, changeSummary, issueUrl, version, generate
 
   out.push('<h2>Decisions</h2>');
   out.push(!d.decisionsReadable ? '<p>Could not be checked: Redline cannot read the decision pages. Approval stays blocked.</p>'
-    : r.decisions.length ? table(head('Page', 'Decision', 'Outcome'), r.decisions.map((x) => {
+    : r.decisions.length ? table(head('Page', 'Priority', 'Decision', 'Outcome'), r.decisions.map((x) => {
       const v = d.verdicts[x.id];
       return row(x.url ? `<a href="${esc(x.url)}">${esc(decisionRef(x.title))}</a>` : esc(decisionRef(x.title)),
+        esc(x.priority ? `${x.priority[0].toUpperCase()}${x.priority.slice(1)}${x.reason ? `: ${x.reason}` : ''}` : 'Not classified'),
         x.excerpt ? `“${esc(x.excerpt)}”` : esc(x.title),
         v ? esc(`${v.verdict === 'conflict' ? 'Conflict confirmed' : 'Not a conflict'} by ${v.by}, ${fmt(v.at)}`) : 'May conflict (suggestion, not yet reviewed)');
     })) : '<p>No decision page is linked to the affected items.</p>');
+  if (r.history?.length) out.push(`<p>History (superseded, not conflicts): ${r.history.map((x) => x.url ? `<a href="${esc(x.url)}">${esc(decisionRef(x.title))}</a>` : esc(decisionRef(x.title))).join(', ')}.</p>`);
 
   out.push('<h2>Tests</h2>');
   out.push(r.reverify.length ? table(head('Test', 'Name', 'Last result'), r.reverify.map((t) => row(key(t.key), esc(t.summary), esc(t.lastResult ?? '—'))))

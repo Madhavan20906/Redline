@@ -2,6 +2,7 @@ import {
   ASIL_ORDER, Asil, ApprovalMatrix, Gap, GraphSource, ImpactResult, LEVEL, SafetyNode,
 } from './model';
 import { DEFAULT_MATRIX, requiredSignoffs } from './signoffs';
+import { triage } from './conflicts';
 
 export const NODE_CAP = 500;
 
@@ -112,7 +113,9 @@ export async function analyze(
     : goals.length ? 'safety-relevant' : 'unknown';
 
   const visitedKeys = [...all.keys()];
-  const decisions = visitedKeys.length ? await src.decisionsFor(visitedKeys) : [];
+  const found = visitedKeys.length ? await src.decisionsFor(visitedKeys) : [];
+  const proposals = input.changeKey ? (await src.node(input.changeKey))?.proposals ?? [] : [];
+  const { decisions, history } = triage(found, proposals);
 
   return {
     input,
@@ -123,7 +126,8 @@ export async function analyze(
     hazards,
     affected: [...all.values()].filter(isReq).sort(byKey),
     reverify,
-    decisions: [...decisions].sort((a, b) => a.title.localeCompare(b.title)),
+    decisions,
+    history,
     signoffs: relevance === 'not-in-safety-case' ? [] : requiredSignoffs(highestAsil, opts.matrix ?? DEFAULT_MATRIX),
     owners: [...new Set(start.map((n) => n.owner).filter((o): o is string => !!o))],
     gaps,

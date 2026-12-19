@@ -79,6 +79,15 @@ export function writer(f: Fetchers) {
       await ok(await f.requestConfluence(route`/wiki/api/v2/pages/${id}`,
         put({ id, status: 'current', title, body: { representation: 'storage', value: storage }, version: { number: version, message: 'Updated by Redline' } })), `Updating page "${title}"`);
     },
+    /** A page in a space by exact title, with its current version number. */
+    async pageByTitle(spaceId: string, title: string): Promise<{ id: string; version: number } | undefined> {
+      const r = await ok<{ results: { id: string; version?: { number: number } }[] }>(
+        await f.requestConfluence(route`/wiki/api/v2/spaces/${spaceId}/pages?${new URLSearchParams({ title, limit: '1' })}`), `Finding page "${title}"`);
+      return r.results[0] ? { id: r.results[0].id, version: r.results[0].version?.number ?? 1 } : undefined;
+    },
+    async setDescription(key: string, adf: unknown) {
+      await ok(await f.requestJira(route`/rest/api/3/issue/${key}`, put({ fields: { description: adf } })), `Updating ${key}`);
+    },
     async labelPage(id: string, label: string) {
       await ok(await f.requestConfluence(route`/wiki/rest/api/content/${id}/label`, post([{ prefix: 'global', name: label }])), `Labelling page ${id}`);
     },

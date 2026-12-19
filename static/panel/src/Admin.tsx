@@ -10,7 +10,7 @@ const ROLES: { role: Role; label: string; hint: string }[] = [
   { role: 'safety-manager', label: 'Safety manager', hint: 'From ASIL C, or whenever the result is incomplete. Independent of the change author and assignee.' },
 ];
 interface Loaded { projects: { key: string; name: string }[]; groups: string[]; projectKey?: string; map: RoleMap | null }
-export interface AdminApi { load(projectKey?: string): Promise<Loaded>; save(projectKey: string, roles: Record<Role, string[]>, version: number): Promise<RoleMap> }
+export interface AdminApi { load(projectKey?: string): Promise<Loaded>; save(projectKey: string, roles: Record<Role, string[]>, version: number): Promise<RoleMap>; upgradeSample(): Promise<{ upgraded: boolean; message: string }> }
 
 async function forgeAdmin(): Promise<AdminApi> {
   const { invoke } = await import('@forge/bridge');
@@ -22,6 +22,7 @@ async function forgeAdmin(): Promise<AdminApi> {
   return {
     load: (projectKey) => call<Loaded>('adminLoad', { projectKey }),
     save: (projectKey, roles, version) => call<RoleMap>('adminSave', { projectKey, roles, version }),
+    upgradeSample: () => call<{ upgraded: boolean; message: string }>('adminUpgradeSample', {}),
   };
 }
 
@@ -32,6 +33,7 @@ function devAdmin(): AdminApi {
     load: async (k) => ({ projects: [{ key: 'BS', name: 'Battery systems' }, { key: 'KAN', name: 'Team board' }], groups, projectKey: k ?? 'BS', map }),
     save: async (_k, roles, version) => (map = { version: version + 1, by: 'Ada Admin', at: new Date().toISOString(),
       roles: Object.fromEntries(Object.entries(roles).map(([r, g]) => [r, { groups: g, users: [] }])) as unknown as RoleMap['roles'] }),
+    upgradeSample: async () => ({ upgraded: false, message: 'No sample project is loaded on this site.' }),
   };
 }
 
@@ -104,6 +106,17 @@ export function Admin() {
               {!complete && <span className="meta">Pick at least one group for every role.</span>}
               {saved && <span className="ok"><Check size={16} />{saved}</span>}
             </div>
+            <fieldset className="role-set">
+              <legend>Sample project</legend>
+              <p className="meta">If the invented sample was loaded by an older Redline, this adds the decision record tables, the superseded D-0 page and the proposed values on the sample change requests. It changes only the sample's own items.</p>
+              <div className="admin-actions">
+                <button type="button" className="btn" disabled={busy} onClick={() => void (async () => {
+                  if (!api) return;
+                  setBusy(true); setError(null); setSaved(null);
+                  try { setSaved((await api.upgradeSample()).message); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+                })()}>Update the sample</button>
+              </div>
+            </fieldset>
           </>
         )}
       </div>

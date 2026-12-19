@@ -17,7 +17,7 @@ import type { AuditEntry } from './store';
 export interface Deps {
   graph: GraphSource & { decisionsFailed?: string; projectNodes?(projectKey: string): Promise<SafetyNode[]> };
   store: typeof realStore;
-  writer: Pick<Writer, 'groupsOf' | 'people' | 'comment' | 'addLabel' | 'createIssue' | 'issueType' | 'issueTypeId' | 'link' | 'remoteLink' | 'space' | 'createPage' | 'updatePage' | 'labelPage'>;
+  writer: Pick<Writer, 'groupsOf' | 'people' | 'pageByTitle' | 'setDescription' | 'comment' | 'addLabel' | 'createIssue' | 'issueType' | 'issueTypeId' | 'link' | 'remoteLink' | 'space' | 'createPage' | 'updatePage' | 'labelPage'>;
   me: { accountId: string; name: string };
   site: string;                       // e.g. https://acme.atlassian.net
   source?: 'teamwork-graph' | 'jira';
@@ -206,9 +206,35 @@ export async function loadSample(d: Deps, issueKey: string, projectKey: string):
     const url = page.webui ? `${d.site}/wiki${page.webui}` : undefined;
     if (url) await Promise.all(dec.links.map((r) => d.writer.remoteLink(keys[r], url, dec.title)));
   }
-  const sample: SampleState = { loadedBy: d.me.accountId, changeKey: keys['CR-1'], keys, projectKey, spaceId: space.id, at: new Date().toISOString() };
+  const sample: SampleState = { version: SAMPLE_VERSION, loadedBy: d.me.accountId, changeKey: keys['CR-1'], keys, projectKey, spaceId: space.id, at: new Date().toISOString() };
   await d.store.saveSample(sample);
   return buildPanel(d, issueKey);
+}
+
+export const SAMPLE_VERSION = 2;
+
+/**
+ * Brings a sample loaded by an older Redline up to date, in place and idempotently: structured decision
+ * records, the superseded D-0, and "Changes:" lines on the change requests. Touches only the loader's own items.
+ */
+export async function upgradeSample(d: Deps): Promise<{ upgraded: boolean; message: string }> {
+  const sample = await d.store.sample();
+  if (!sample) return { upgraded: false, message: 'No sample project is loaded on this site.' };
+  if ((sample.version ?? 1) >= SAMPLE_VERSION) return { upgraded: false, message: `The sample in ${sample.projectKey} is already up to date.` };
+  const keyOf = (r: string) => sample.keys[r];
+  for (const it of SAMPLE_ITEMS.filter((i) => i.kind === 'change' && sample.keys[i.ref])) await d.writer.setDescription(keyOf(it.ref), sampleDescription(it));
+  const spaceId = sample.spaceId ?? (await d.writer.space()).id;
+  for (const dec of SAMPLE_DECISIONS) {
+    const title = `${dec.title} (sample)`;
+    const page = await d.writer.pageByTitle(spaceId, title);
+    if (page) { await d.writer.updatePage(page.id, title, decisionStorage(dec, keyOf), page.version + 1); continue; }
+    const made = await d.writer.createPage(spaceId, title, decisionStorage(dec, keyOf));
+    await d.writer.labelPage(made.id, 'safety-decision');
+    const url = made.webui ? `${d.site}/wiki${made.webui}` : undefined;
+    if (url) await Promise.all(dec.links.map((r) => d.writer.remoteLink(keyOf(r), url, dec.title)));
+  }
+  await d.store.saveSample({ ...sample, version: SAMPLE_VERSION, loadedBy: sample.loadedBy ?? d.me.accountId });
+  return { upgraded: true, message: `Updated the sample in ${sample.projectKey}: decision records, D-0 history and change values.` };
 }
 
 export async function dismissOnboarding(d: Deps, issueKey: string): Promise<PanelData> {

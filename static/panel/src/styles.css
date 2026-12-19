@@ -242,3 +242,6 @@ blockquote::before { content: open-quote; } blockquote::after { content: close-q
 .chip-on { background: var(--ds-background-selected); border-color: var(--ds-border-selected); color: var(--ds-text-selected); }
 .chip:focus-within { outline: 2px solid var(--ds-border-focused); outline-offset: 2px; }
 .admin-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+
+.decision-reason { font-size: 13px; color: var(--ds-text-subtle); margin-top: 6px; }
+.decision-reason-high { color: var(--ds-text-danger); font-weight: 500; }

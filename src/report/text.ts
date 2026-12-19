@@ -49,8 +49,9 @@ export function sections(d: PanelData): Line[] {
       ? r.decisions.map((x) => {
         const v = d.verdicts[x.id];
         const status = v ? (v.verdict === 'conflict' ? `conflict confirmed by ${v.by}` : `marked not a conflict by ${v.by}`) : 'suggestion, please confirm';
-        return `May conflict with ${decisionRef(x.title)}${x.date ? ` (${monthYear(x.date)})` : ''}${x.excerpt ? `: "${x.excerpt}"` : ''} (${status}).`;
-      }).join(' ')
+        const lead = x.priority === 'high' ? 'Conflicts with' : 'May conflict with';
+        return `${lead} ${decisionRef(x.title)}${x.date ? ` (${monthYear(x.date)})` : ''}${x.priority ? `, ${x.priority} priority` : ''}${x.excerpt ? `: "${x.excerpt}"` : ''}${x.reason ? ` ${x.reason}` : ''} (${status}).`;
+      }).join(' ') + (r.history?.length ? ` History, not conflicts: ${r.history.map((x) => `${decisionRef(x.title)} (superseded)`).join(', ')}.` : '')
       : 'No decision page is linked to the affected items.' });
   out.push({ title: 'Tests', text: r.reverify.length ? `Re-run ${list(r.reverify.map((t) => t.key))}.` : 'No test sits below the changed items.' });
   const roles = requiredRoles(d);

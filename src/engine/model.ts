@@ -31,8 +31,11 @@ export interface SafetyNode {
   owner?: string;         // assignee display name
   ownerId?: string;       // assignee accountId, for mentions
   lastResult?: string;    // tests: last result
+  proposals?: Proposal[]; // changes: "Changes: parameter = value unit" lines
   url?: string;
 }
+
+import type { DecisionRecord, Priority, Proposal } from './conflicts';
 
 export interface Decision {
   id: string;
@@ -41,6 +44,10 @@ export interface Decision {
   excerpt?: string;       // the quoted line shown in the panel
   date?: string;          // ISO date the decision was made
   linkedKeys: string[];   // issue keys this decision is linked to / mentions
+  record?: DecisionRecord;  // structured record table on the page
+  recordError?: string;     // a record table that could not be trusted
+  priority?: Priority;      // set by the engine: high = an accepted limit is exceeded
+  reason?: string;          // why it has that priority
 }
 
 /** One interface, two implementations (Teamwork Graph API, Jira/Confluence). */
@@ -72,7 +79,8 @@ export interface ImpactResult {
   hazards: SafetyNode[];
   affected: SafetyNode[];   // every visited requirement (levels 2-4), up and down
   reverify: SafetyNode[];   // tests below the start set
-  decisions: Decision[];
+  decisions: Decision[];   // to review, highest priority first
+  history?: Decision[];    // superseded decisions: shown, never conflicts
   signoffs: Role[];
   owners: string[];
   gaps: Gap[];

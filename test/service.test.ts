@@ -66,13 +66,13 @@ test('review refused outside the safety case', async () => {
   await expect(svc.sendReview(d, 'UI-1')).rejects.toThrow('not in the safety case');
 });
 
-test('loader creates 16 items, every link, 3 labelled decision pages, once', async () => {
+test('loader creates 16 items, every link, every labelled decision page, once', async () => {
   const { d, calls } = setup();
   const p = await svc.loadSample(d, 'CR-1', 'BMS');
   expect(calls.filter((c) => c.startsWith('create '))).toHaveLength(SAMPLE_ITEMS.length);
   expect(calls.filter((c) => c.startsWith('link '))).toHaveLength(SAMPLE_ITEMS.reduce((n, i) => n + i.links.length, 0));
-  expect(calls.filter((c) => c.endsWith('safety-decision'))).toHaveLength(3);
-  expect(calls.filter((c) => c.startsWith('remote '))).toHaveLength(2);
+  expect(calls.filter((c) => c.endsWith('safety-decision'))).toHaveLength(SAMPLE_DECISIONS.length);
+  expect(calls.filter((c) => c.startsWith('remote '))).toHaveLength(SAMPLE_DECISIONS.reduce((n, d) => n + d.links.length, 0));
   expect(p.onboarding.sampleLoaded).toBe(true);
   const before = calls.length;
   await svc.loadSample(d, 'CR-1', 'BMS');
@@ -206,4 +206,19 @@ describe('assessments, invalidation and role separation', () => {
     expect(a.assessment!.id).toBe(b.assessment!.id);
     expect(a.assessment).toMatchObject({ asil: 'C', tests: ['T-1', 'T-2'], decisions: ['D-1'], roles: ['owner', 'safety-engineer', 'safety-manager'] });
   });
+});
+
+test('upgradeSample: updates an older sample in place once, creates the missing D-0, leaves other data alone', async () => {
+  const { d, db, calls } = setup();
+  expect((await svc.upgradeSample(d)).upgraded).toBe(false);                    // nothing loaded
+  db.set('sample', { projectKey: 'BS', changeKey: 'BS-17', keys: Object.fromEntries(SAMPLE_ITEMS.map((i, n) => [i.ref, `BS-${n + 1}`])), spaceId: 'S1', at: '2026-12-19' });
+  const r = await svc.upgradeSample(d);
+  expect(r.upgraded).toBe(true);
+  expect(calls.filter((c) => c.startsWith('describe '))).toEqual(['CR-1', 'CR-2'].map((r) => `describe BS-${SAMPLE_ITEMS.findIndex((i) => i.ref === r) + 1}`));
+  expect(calls).toContain('update P-D-1 v2');
+  expect(calls.filter((c) => c.startsWith('page '))).toEqual(['page D-0 Initial charge cutoff (sample)']);
+  expect(db.get('sample')).toMatchObject({ version: svc.SAMPLE_VERSION, loadedBy: 'acc-lena' });
+  calls.length = 0;
+  expect((await svc.upgradeSample(d)).upgraded).toBe(false);                    // idempotent
+  expect(calls).toEqual([]);
 });

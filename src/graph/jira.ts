@@ -3,6 +3,7 @@
 import { Asil, Decision, GraphSource, Kind, LABEL_TO_KIND, SafetyNode } from '../engine/model';
 import { parseFiles, samePath } from '../engine/files';
 import { excerptFor, mentionedKeys, storageToText } from '../engine/decisions';
+import { parseProposals, parseRecord } from '../engine/conflicts';
 import { AtlassianClient, RawIssue } from './http';
 
 export const ISSUE_FIELDS = ['summary', 'labels', 'description', 'assignee', 'issuelinks', 'project'];
@@ -41,6 +42,7 @@ export function toNode(raw: RawIssue, site?: string): SafetyNode | null {
     files: kind === 'swreq' || kind === 'hwreq' ? parseFiles(text) : undefined,
     owner: raw.fields.assignee?.displayName, ownerId: raw.fields.assignee?.accountId,
     lastResult: last, url: site ? `${site}/browse/${raw.key}` : undefined,
+    ...(kind === 'change' ? { proposals: parseProposals(text) } : {}),
   };
 }
 
@@ -101,7 +103,9 @@ export class JiraGraph implements GraphSource {
     this.pages ??= this.client.decisionPages().then((ps) => ps.map((p) => {
       const text = storageToText(p.storage);
       const date = /^\s*date\s*:\s*(\d{4}-\d{2}-\d{2})/im.exec(text)?.[1] ?? p.createdAt?.slice(0, 10);
-      return { id: p.id, title: p.title, url: p.url, excerpt: excerptFor(text), date, linkedKeys: mentionedKeys(text) };
+      const rec = parseRecord(p.storage);
+      return { id: p.id, title: p.title, url: p.url, excerpt: excerptFor(text), date: (rec && !('error' in rec) && rec.date) || date, linkedKeys: mentionedKeys(text),
+        ...(rec && 'error' in rec ? { recordError: rec.error } : rec ? { record: rec } : {}) };
     })).catch((e) => { this.decisionsFailed = e instanceof Error ? e.message : String(e); return []; });
     const ks = new Set(keys);
     return (await this.pages).filter((d) => d.linkedKeys.some((k) => ks.has(k)));

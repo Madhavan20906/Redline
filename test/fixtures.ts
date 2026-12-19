@@ -1,9 +1,10 @@
 // Shared fake Jira/Confluence/KVS for service and action tests: the sample safety case in memory.
 import { MemoryGraph } from '../src/engine/memory';
+import { parseProposals } from '../src/engine/conflicts';
 import { SAMPLE_DECISIONS, SAMPLE_ITEMS } from '../src/seed/sample';
 import type { Deps } from '../src/service';
 import type { AtlassianClient, RawIssue, RawPage } from '../src/graph/http';
-import { decisionStorage, sampleDescription, sampleLabels } from '../src/seed/content';
+import { decisionStorage, sampleDescription, sampleLabels, sampleDecision } from '../src/seed/content';
 import type { ReviewState, SampleState } from '../src/store';
 
 /** The sample's three signers, each mapped to one role through a Jira group. */
@@ -14,9 +15,10 @@ export const GROUPS: Record<string, string[]> = { 'acc-arjun': ['bms-owners', 'j
 export function setup(opts: { decisionsFail?: boolean; noRoles?: boolean } = {}) {
   const graph = Object.assign(new MemoryGraph(
     SAMPLE_ITEMS.map((i) => ({ key: i.ref, kind: i.kind, summary: i.summary, asil: i.asil, files: i.files,
-      owner: i.ref === 'TSR-1' ? 'Arjun Mehta' : undefined, ownerId: i.ref === 'TSR-1' ? 'acc-arjun' : undefined })),
+      owner: i.ref === 'TSR-1' ? 'Arjun Mehta' : undefined, ownerId: i.ref === 'TSR-1' ? 'acc-arjun' : undefined,
+      ...(i.kind === 'change' ? { proposals: parseProposals(i.details) } : {}) })),
     SAMPLE_ITEMS.flatMap((i) => i.links.map((l) => [i.ref, l] as [string, string])),
-    SAMPLE_DECISIONS.map((d) => ({ id: d.ref, title: d.title, excerpt: d.decision, linkedKeys: d.links })),
+    SAMPLE_DECISIONS.map((d) => sampleDecision(d)),
   ), {
     decisionsFailed: opts.decisionsFail ? 'Confluence search failed (403)' : undefined,
     async projectNodes(this: MemoryGraph) { return SAMPLE_ITEMS.filter((i) => i.kind !== 'change').map((i) => this.get(i.ref)!); },
@@ -53,6 +55,8 @@ export function setup(opts: { decisionsFail?: boolean; noRoles?: boolean } = {})
     updatePage: async (id, _t, _b, v) => { calls.push(`update ${id} v${v}`); },
     labelPage: async (id, l) => { calls.push(`pagelabel ${id} ${l}`); },
     groupsOf: async (a) => GROUPS[a] ?? [],
+    pageByTitle: async (_s, title) => { calls.push(`find ${title}`); return title.startsWith('D-0') ? undefined : { id: `P-${title.slice(0, 3)}`, version: 1 }; },
+    setDescription: async (k) => { calls.push(`describe ${k}`); },
     people: async (k) => people[k] ?? {},
   };
   const d: Deps = { graph, store: store as never, writer, me: { accountId: 'acc-lena', name: 'Lena Fischer' }, site: 'https://acme.atlassian.net' };

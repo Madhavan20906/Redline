@@ -76,6 +76,11 @@ function adminAction(name: string, run: (d: admin.AdminDeps, payload: Record<str
 }
 adminAction('adminLoad', (d, p) => admin.load(d, p.projectKey));
 adminAction('adminSave', (d, p) => admin.save(d, p.projectKey, p.roles, p.version));
+adminAction('adminUpgradeSample', async (d) => {
+  await admin.requireAdmin(d.f);
+  const w = writer(d.f);
+  return svc.upgradeSample({ graph: null as never, store, writer: w, me: d.me, site: await w.siteUrl() });
+});
 export const adminHandler = adminResolver.getDefinitions();
 
 /** Rovo actions: same deps, as the person chatting. Errors come back as text the agent can relay. */

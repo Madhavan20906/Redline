@@ -16,7 +16,7 @@ export interface ReviewState {
   approval?: { by: string; at: string; accountId?: string; assessment?: string };
   baseline?: Snapshot;          // the assessment people started signing against
 }
-export interface SampleState { loadedBy?: string; changeKey: string; keys: Record<string, string>; projectKey: string; spaceId?: string; at: string }
+export interface SampleState { version?: number; loadedBy?: string; changeKey: string; keys: Record<string, string>; projectKey: string; spaceId?: string; at: string }
 
 const EMPTY: ReviewState = { signatures: [], verdicts: {} };
 
