@@ -7,9 +7,11 @@ import { graph } from '@forge/teamwork-graph';
 export interface GraphEvidence { id: string; title: string; url?: string; covers: string[]; labels: string[]; updatedAt?: string; connectionId: string }
 export interface GraphEvidenceResult { records: GraphEvidence[]; checked: number; connections: number; error?: string }
 
+type Assoc = { associationType?: string; values?: string[] };
+/** Written nested (associations.set, atlassian:document.labels); read back flat (associations[], labels, lastUpdated). */
 interface StoredObject {
-  id?: string; displayName?: string; url?: string; lastUpdatedAt?: string;
-  associations?: { set?: { associationType?: string; values?: string[] }[] };
+  id?: string; displayName?: string; url?: string; lastUpdatedAt?: string; lastUpdated?: string; labels?: string[];
+  associations?: { set?: Assoc[] } | Assoc[];
   'atlassian:document'?: { labels?: string[] };
 }
 
@@ -20,11 +22,12 @@ export function matchGraphEvidence(objects: { connectionId: string; object: Stor
   const want = new Set(keys.map((k) => k.toUpperCase()));
   const out: GraphEvidence[] = [];
   for (const { connectionId, object: o } of objects) {
-    const linked = (o.associations?.set ?? []).filter((a) => a.associationType === 'issueIdOrKeys').flatMap((a) => a.values ?? []);
+    const assoc = Array.isArray(o.associations) ? o.associations : o.associations?.set ?? [];
+    const linked = assoc.filter((a) => a.associationType === 'issueIdOrKeys').flatMap((a) => a.values ?? []);
     const covers = linked.filter((k) => want.has(k.toUpperCase()));
     if (!o.id || !covers.length) continue;
     out.push({ id: o.id, title: (o.displayName ?? o.id).replace(new RegExp(`^${o.id}:\\s*`), ''), url: o.url, covers: [...new Set(covers)].sort(),
-      labels: (o['atlassian:document']?.labels ?? []).filter((l) => l !== 'redline-evidence'), updatedAt: o.lastUpdatedAt, connectionId });
+      labels: (o.labels ?? o['atlassian:document']?.labels ?? []).filter((l) => l !== 'redline-evidence'), updatedAt: o.lastUpdated ?? o.lastUpdatedAt, connectionId });
   }
   return out.sort((a, b) => a.id.localeCompare(b.id));
 }

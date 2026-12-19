@@ -18,6 +18,13 @@ test('matchGraphEvidence: keeps objects associated with the review items, using 
   expect(m).toEqual([{ id: 'EV-1', title: 'EV-1 title', url: expect.any(String), covers: ['SW-1', 'T-1'], labels: ['verification-record', 'passed'], updatedAt: '2026-12-01', connectionId: 'c1' }]);
 });
 
+test('matchGraphEvidence: the flat shape getObjectByExternalId actually returns (seen on the live site)', () => {
+  const live = { id: 'EV-HIL-0412', displayName: 'EV-HIL-0412: HIL run 0412', url: 'u', lastUpdated: '2026-11-30T00:00:00Z', labels: ['redline-evidence', 'verification-record', 'passed'],
+    associations: [{ values: ['BS-11', 'BS-14', 'BS-15'], associationType: 'issueIdOrKeys' }] };
+  expect(matchGraphEvidence([{ connectionId: 'c', object: live }], ['BS-9', 'BS-11', 'BS-14'])).toEqual([
+    { id: 'EV-HIL-0412', title: 'HIL run 0412', url: 'u', covers: ['BS-11', 'BS-14'], labels: ['verification-record', 'passed'], updatedAt: '2026-11-30T00:00:00Z', connectionId: 'c' }]);
+});
+
 test('panel, readiness and trace carry the graph evidence; a graph failure is reported, not hidden', async () => {
   const { d } = setup();
   let asked: string[] = [];
