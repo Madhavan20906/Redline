@@ -24,6 +24,8 @@ export function setup(opts: { decisionsFail?: boolean } = {}) {
     saveOnboarding: async (a: string, v: object) => { db.set(`ob:${a}`, v); },
     sample: async () => db.get('sample') as SampleState | undefined,
     saveSample: async (s: SampleState) => { db.set('sample', s); },
+    policy: async (k: string) => db.get(`policy:${k}`) as never,
+    savePolicy: async (k: string, p: unknown) => { db.set(`policy:${k}`, p); },
   };
   const calls: string[] = [];
   let n = 0;

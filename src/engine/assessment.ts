@@ -1,0 +1,79 @@
+// Versioned assessments: a snapshot of what an impact result decided, a stable id for it, and a diff between two.
+// Signatures and approvals record the id they were given against; a different id means the evidence changed.
+import { ImpactResult, Role } from './model';
+
+export const ENGINE_VERSION = 'redline-engine/2';
+
+export interface Snapshot {
+  id: string;                 // content hash: same safety case + same rules → same id, on any machine
+  engine: string;
+  at: string;
+  asil: string;
+  relevance: ImpactResult['relevance'];
+  hazards: string[]; goals: string[]; affected: string[]; tests: string[];
+  decisions: string[]; roles: Role[]; gaps: string[]; truncated: boolean;
+}
+
+/** FNV-1a, two lanes → 16 hex chars. Change detection, not security: tampering is prevented by server-side storage. */
+function hash(s: string): string {
+  let a = 0x811c9dc5, b = 0x01000193 ^ 0x5bd1e995;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193);
+    b = Math.imul(b ^ c, 0x5bd1e995) ^ (b >>> 15);
+  }
+  return (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0');
+}
+
+const keys = (xs: { key: string }[]) => xs.map((x) => x.key).sort();
+
+export function snapshot(r: ImpactResult, roles: Role[]): Snapshot {
+  const body = {
+    engine: ENGINE_VERSION, asil: r.highestAsil ?? 'unknown', relevance: r.relevance,
+    hazards: keys(r.hazards), goals: keys(r.goals), affected: keys(r.affected), tests: keys(r.reverify),
+    decisions: r.decisions.map((d) => d.id).sort(), roles: [...roles].sort(),
+    gaps: r.gaps.map((g) => `${g.type} ${g.key ?? g.file ?? ''}`.trim()).sort(), truncated: r.truncated,
+  };
+  return { id: hash(JSON.stringify(body)), at: r.computedAt, ...body };
+}
+
+export interface Comparison {
+  same: boolean;
+  asil?: { from: string; to: string };
+  relevance?: { from: string; to: string };
+  added: Record<'hazards' | 'goals' | 'affected' | 'tests' | 'decisions' | 'roles' | 'gaps', string[]>;
+  removed: Record<'hazards' | 'goals' | 'affected' | 'tests' | 'decisions' | 'roles' | 'gaps', string[]>;
+}
+
+const LISTS = ['hazards', 'goals', 'affected', 'tests', 'decisions', 'roles', 'gaps'] as const;
+
+/** What changed between a baseline and now. Reproducible: depends only on the two snapshots. */
+export function compare(base: Snapshot, now: Snapshot): Comparison {
+  const added = {} as Comparison['added'], removed = {} as Comparison['removed'];
+  for (const k of LISTS) {
+    const a = new Set<string>(base[k]), b = new Set<string>(now[k]);
+    added[k] = [...b].filter((x) => !a.has(x));
+    removed[k] = [...a].filter((x) => !b.has(x));
+  }
+  return {
+    same: base.id === now.id,
+    ...(base.asil !== now.asil ? { asil: { from: base.asil, to: now.asil } } : {}),
+    ...(base.relevance !== now.relevance ? { relevance: { from: base.relevance, to: now.relevance } } : {}),
+    added, removed,
+  };
+}
+
+/** One line per difference, for comments, reports and agents. Empty when nothing material changed. */
+export function describe(c: Comparison): string[] {
+  const out: string[] = [];
+  if (c.asil) out.push(`ASIL changed from ${c.asil.from} to ${c.asil.to}.`);
+  if (c.relevance) out.push(`Safety relevance changed from ${c.relevance.from} to ${c.relevance.to}.`);
+  const name: Record<(typeof LISTS)[number], string> = { hazards: 'hazards', goals: 'safety goals', affected: 'affected requirements',
+    tests: 'tests to re-run', decisions: 'decisions', roles: 'required sign-offs', gaps: 'gaps' };
+  for (const k of LISTS) {
+    if (c.added[k].length) out.push(`New ${name[k]}: ${c.added[k].join(', ')}.`);
+    if (c.removed[k].length) out.push(`No longer in ${name[k]}: ${c.removed[k].join(', ')}.`);
+  }
+  if (!c.same && !out.length) out.push('The assessment changed (engine version or truncation).');
+  return out;
+}

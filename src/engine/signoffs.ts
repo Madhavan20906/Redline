@@ -21,7 +21,8 @@ export function requiredSignoffs(asil: Asil | undefined, matrix: ApprovalMatrix 
   return [...matrix[asil ?? 'unknown']];
 }
 
-export interface Signature { role: Role; by: string; at: string }
+/** accountId and assessment are recorded from engine v2 on; older signatures lack them and no longer count. */
+export interface Signature { role: Role; by: string; at: string; accountId?: string; assessment?: string }
 
 /** Approve stays disabled until every required role has a signature. Never auto-signs. */
 export function approvalState(required: Role[], signatures: Signature[]) {

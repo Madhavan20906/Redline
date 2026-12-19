@@ -2,6 +2,8 @@
 import { ImpactResult, LEVEL, Role, SafetyNode } from '../engine/model';
 import { ROLE_LABEL, Signature } from '../engine/signoffs';
 
+import type { Snapshot } from '../engine/assessment';
+
 export interface Person { accountId: string; name: string }
 export type Verdict = 'conflict' | 'no-conflict';
 
@@ -17,6 +19,9 @@ export interface PanelData {
   decisionsReadable: boolean;       // false: Confluence could not be read → approval blocked
   review?: { at: string; reportUrl?: string };
   approval?: { by: string; at: string };
+  assessment?: Snapshot;            // what this result decided, with a stable id signatures are tied to
+  policy?: { id: string; version: number; name: string; separateRoles: boolean };
+  invalidated?: { signatures: number; approval: boolean; changes: string[] };   // evidence changed since people signed
 }
 
 export interface SignoffRow { role: Role; label: string; detail: string; assignee?: string; signed?: Signature }
