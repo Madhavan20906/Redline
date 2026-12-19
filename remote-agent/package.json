@@ -1,0 +1,12 @@
+{
+  "name": "redline-reviewer",
+  "private": true,
+  "description": "A2A remote for the Redline Reviewer agent connector (Cloudflare Worker). No storage, no LLM.",
+  "scripts": {
+    "deploy": "wrangler deploy --var GIT_SHA:$(git rev-parse --short HEAD)",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}

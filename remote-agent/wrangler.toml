@@ -1,0 +1,10 @@
+name = "redline-reviewer"
+main = "src/worker.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+APP_ID = "ari:cloud:ecosystem::app/9a7ea354-1082-49ae-a844-01643cbc58d4"
+
+[observability]
+enabled = true
