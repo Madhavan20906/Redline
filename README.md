@@ -29,6 +29,7 @@ makers who keep their safety case in Jira and Confluence.
 | **Jira panel** on any work item | ASIL badge, impact tree from hazard down to code, decisions quoted with "may conflict" (a suggestion until a person confirms), tests to re-run, gaps, one sign-off per required role. **Approve stays disabled until every role has signed and every decision is marked.** |
 | **Send to Redline review** | Posts the impact as a Jira comment, publishes a printable impact report in Confluence and labels the work item `impact-review`. |
 | **Rovo agent "Redline"** | Ask "What does this change affect?", "Who still needs to sign off?" or "Find the safety gaps in this project". Four actions: `analyze-impact`, `required-signoffs`, `find-safety-gaps`, `publish-impact-report`. |
+| **Assignable agent "Redline Reviewer"** | Assign a change to it like a teammate. It posts the Redline review on the work item, labels it `impact-review` and replies with the ASIL, tests and sign-offs. Runs the same engine on a Cloudflare Worker: no LLM, nothing stored. |
 | **MCP server** for coding agents | `get_safety_context`, `check_change` and `open_change_request`. Asked to raise a voltage in `src/charge/cutoff.c`, Claude Code calls `check_change`, sees ASIL C, does not edit, and opens a linked change request with the review already posted. |
 
 Nothing in Redline signs or approves for anyone, and it never calls a change "safe". A file or work item
@@ -45,11 +46,15 @@ the result out.
 3. Confluence pages labelled `safety-decision` that mention any visited work item are shown as possible
    conflicts.
 4. Gaps are flagged: a requirement with no path to a safety goal, or with no test beneath it.
-5. If Confluence can't be read, or the walk hits its 500-item limit, the result says so and approval stays
-   blocked.
+5. If Confluence can't be read, the result says so and approval stays blocked. If the walk hits its
+   500-item limit, the result says so and a safety-manager sign-off is added.
 
 Measured on the sample change ("Raise charge cutoff to 4.25 V"): one click walks 8 linked work items and
 checks every decision page, instead of following those links and searching Confluence by hand.
+
+**Checked against an independent oracle:** 450 of 450 reviews on generated safety cases (60 to 1,500 items,
+cycles and orphans included) and every single-link break in the sample. See [docs/EVIDENCE.md](docs/EVIDENCE.md);
+`npm run evidence` reproduces it.
 
 ### Model your own safety case
 
@@ -65,6 +70,8 @@ checks every decision page, instead of following those links and searching Confl
 Decision pages: any Confluence page labelled `safety-decision` that mentions the work item keys it applies to.
 
 ## Try it in 5 minutes
+
+The full judge path, with the exact values to expect at each step, is in [TESTING.md](TESTING.md).
 
 You need a Jira and Confluence Cloud site with Rovo (for the agent and MCP parts). The install link is on
 the Devpost page.
@@ -90,6 +97,8 @@ the Devpost page.
 
    Ask: *"Raise the charge cutoff in src/charge/cutoff.c to 4.25 V"*. `sample-repo/skill.md` tells the agent
    to check first. It refuses to edit and opens a change request instead.
+6. **Assign it.** Open the change request and set **Assignee** to **Redline Reviewer**. Within a minute the
+   review comment and the `impact-review` label appear. Assign an unlinked work item and it says it can't judge it.
 
 ## Architecture
 
@@ -97,6 +106,9 @@ the Devpost page.
 Jira panel (Custom UI) ─┐
 Rovo agent + actions ───┼─> Forge functions (run as the user) ─> engine: deterministic walk
 MCP tools (rovo:mcp) ───┘          │                                 │
+Redline Reviewer (A2A) ─> Cloudflare Worker: verifies the Forge     │
+  assigned in Jira        invocation token, then the same engine ───┘
+                          over Jira REST (stores nothing, no LLM)
                                    ├─ Jira REST: issues, links, comments, labels
                                    ├─ Confluence REST: decision pages, impact report
                                    └─ Forge KVS: sign-offs, decision verdicts, approval
@@ -106,6 +118,9 @@ MCP tools (rovo:mcp) ───┘          │                                 �
 - `src/graph/jira.ts`: the Jira and Confluence graph source.
 - `src/service.ts`: panel actions. The server re-checks every gate rule, so the UI is never trusted to enforce it.
 - `src/agent/actions.ts`: Rovo actions and MCP tools. They validate input from the LLM, then read the engine out.
+- `src/remote/`: Redline Reviewer: Forge invocation token check, A2A JSON-RPC, the review. `remote-agent/` is the
+  Worker entry (`GET /health` returns the deployed commit).
+- `src/graph/http.ts`: the Jira/Confluence REST client, shared by Forge and the Worker.
 - `src/report/`: one vocabulary for the comment, the Confluence report and agent answers, always in the order
   Affected → Decisions → Tests → Sign-offs → Gaps.
 - `static/panel/`: the React panel, using Atlassian design tokens, light and dark.
@@ -114,13 +129,16 @@ MCP tools (rovo:mcp) ───┘          │                                 �
 
 ```sh
 npm ci && npm --prefix static/panel ci
-npm test             # 54 tests; engine coverage 98.5% statements, 96.9% branches
+npm test             # 107 tests; coverage 97.8% statements, 87.9% branches
+npm run evidence     # oracle comparison → docs/EVIDENCE.md
 npm run typecheck
 npm run deploy       # builds the panel, then forge deploy
 ```
 
-Engine tests include an acceptance test on the sample and invariants checked on randomly generated safety
-cases.
+Tests include an acceptance test on the sample, invariants and an independent oracle on generated safety
+cases, the REST client giving the same answers as the in-memory graph, token rejection (expired, wrong app,
+forged, `alg: none`), the A2A error codes, and a **copy guard** that fails the build if any source string or any
+answer Redline produces calls a change safe, approved or compliant.
 
 ## Limitations
 
@@ -131,6 +149,9 @@ cases.
   reading the decision's meaning. A person confirms or dismisses each one.
 - **The graph source is Jira links and Confluence pages** through the REST APIs. The engine's `GraphSource`
   interface is ready for a Teamwork Graph source, but this version doesn't ship one.
+- **The assignable agent runs on a Cloudflare Worker** (no data stored, no LLM); it does not publish the
+  Confluence report. If its token can't read Confluence it says decisions were not checked, and approval
+  stays blocked.
 - **External MCP access is an Atlassian Preview feature** and must be enabled by an admin per app install.
 - Redline is a decision aid for engineers, not a qualified ISO 26262 software tool.
 

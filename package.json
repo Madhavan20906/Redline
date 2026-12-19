@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit -p .",
     "build:panel": "npm --prefix static/panel run build",
-    "deploy": "npm run build:panel && forge deploy"
+    "deploy": "npm run build:panel && forge deploy",
+    "evidence": "node -e \"process.env.WRITE_EVIDENCE=1;require('jest').run(['--runInBand','--coverage=false','test/evidence.test.ts'])\""
   },
   "jest": {
     "preset": "ts-jest",

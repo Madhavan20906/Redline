@@ -42,6 +42,15 @@ Let it run. Pause on the `check_change` call, then on the answer.
 
 **Zoom in on:** "Do not edit … ASIL C" and the new change request key.
 
+### 2b. Assign it like a teammate (15 s)
+
+**Screen:** open the new change request in Jira, set **Assignee** → **Redline Reviewer**. Cut to the reload:
+the Redline comment and the `impact-review` label are there.
+
+**Voice:**
+> Or just assign the work to Redline Reviewer, like a colleague. A minute later the review is on the work
+> item. It never signs and never approves.
+
 ## 3. The review is already waiting in Jira (1:10–2:10)
 
 **Screen:** open BS-NEW in Jira. Scroll the Redline panel slowly: ASIL C badge, the impact tree (hazard →
@@ -94,8 +103,9 @@ manager; the counter goes 0/3 → 3/3. **Approve change** unlocks. Click it.
 **Screen:** the Architecture diagram from the README, full screen.
 
 **Voice:**
-> One deterministic engine on Forge walks the Jira links and Confluence decisions, as the signed-in user. The
-> panel, the Rovo agent and the MCP tools all read from it. The AI explains. It never decides impact.
+> One deterministic engine walks the Jira links and Confluence decisions, as the signed-in user. The
+> panel, the Rovo agent, the MCP tools and the assignable agent on a Worker all read from it. It's checked
+> against an independent oracle on 450 generated safety cases. The AI explains. It never decides impact.
 
 ## 8. Close (3:55–4:05)
 

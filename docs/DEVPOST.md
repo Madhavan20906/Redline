@@ -10,7 +10,7 @@ Redline
 
 ## Tagline (short description)
 
-A safety-case gate for ISO 26262 changes, in Jira, in Rovo, and for AI coding agents over MCP.
+A safety-case gate for ISO 26262 changes: in Jira, in Rovo, as an agent you can assign work to, and for AI coding agents over MCP.
 
 ## Pitch (3 sentences, top of the page)
 
@@ -18,7 +18,8 @@ Before a change to automotive safety code is approved, ISO 26262 asks for an imp
 that means hours of following Jira links and digging through Confluence. Redline does that walk in one
 click: from the change up to the safety goal and hazard and down to the tests, with past decisions that may
 conflict and the sign-offs the ASIL requires, and it keeps **Approve** locked until people have signed.
-The same engine guards AI coding agents over MCP: asked to edit ASIL C code, Claude Code stops itself and
+Assign a change to **Redline Reviewer** like a colleague and the review is on the work item within a minute,
+and the same engine guards AI coding agents over MCP: asked to edit ASIL C code, Claude Code stops itself and
 opens a change request instead.
 
 **[Hero GIF: segment 2 of the video, Claude Code calling check_change and opening the change request.]**
@@ -87,6 +88,11 @@ reported as "not in the safety case".
   opens a linked change request with the review already posted.
 - The approval gate is enforced on the server, not just greyed out in the UI.
 - The engine is not keyed to the sample: change a link or an ASIL label and the result changes.
+- Measured, not claimed: 450 of 450 reviews on generated safety cases (up to 1,500 items, with cycles and
+  orphans) match an independent oracle, and every single-link break in the sample is handled correctly.
+  `npm run evidence` reproduces it (docs/EVIDENCE.md).
+- 107 tests in CI, including a copy guard that fails the build if anything Redline says calls a change safe,
+  approved or compliant.
 
 ## What we learned
 
@@ -99,8 +105,6 @@ they can't change.
 - Tie sign-off roles to Jira groups, so each role can only be signed by its holders.
 - A Teamwork Graph source behind the same `GraphSource` interface, and a connector that ingests the code
   repository so files link to requirements natively.
-- An assignable "Redline Reviewer" agent: assign a work item to it, like a colleague, and it posts the
-  review.
 - Configurable approval matrices per project, beyond the ISO 26262 defaults.
 
 ---
@@ -121,7 +125,9 @@ Install link: **[paste the installation link from the developer console]**
    authenticate the `redline` server with `/mcp`, and ask *"Raise the charge cutoff in src/charge/cutoff.c
    to 4.25 V."*
 
-Full steps: README in the repository.
+6. Assign the change to **Redline Reviewer**: the review comment appears on it within a minute.
+
+Full steps, with the exact values to expect: TESTING.md in the repository.
 
 ---
 
@@ -140,7 +146,14 @@ because no tool can.
 
 ### Best Rovo agent
 
-The Redline agent answers safety questions from a deterministic engine rather than from the model's guess.
+**Assign it work.** Redline Reviewer is a `rovo:agentConnector` agent: set it as the Assignee of a change in
+Jira, like a teammate, and within a minute it posts the Redline review on the work item, adds the
+`impact-review` label and replies with the ASIL, the tests to re-run and the sign-offs still needed. It
+speaks A2A 1.0 to a Cloudflare Worker that verifies the Forge invocation token, then runs the same
+deterministic engine over Jira REST, reading as the person who assigned it. No LLM, nothing stored, and it
+never signs or approves: a work item with no safety links gets "Redline can't judge it".
+
+The Redline chat agent answers safety questions from a deterministic engine rather than from the model's guess.
 It has four reusable actions: `analyze-impact`, `required-signoffs`, `find-safety-gaps` (across a whole
 project) and `publish-impact-report`, which asks for confirmation because it writes a comment and a
 Confluence page. Its prompt forbids deciding impact itself, calling a change "safe", or claiming to sign, and
@@ -162,12 +175,14 @@ so this write-up would be weak. Recommendation: skip this bonus rather than over
 - Decision conflicts come from decision pages mentioning a visited work item, not from understanding the
   decision. A person confirms each one.
 - The graph source is Jira links and Confluence via REST, not yet the Teamwork Graph.
+- Redline Reviewer runs on a Cloudflare Worker (no data stored, no LLM); it does not publish the Confluence
+  report.
 - External MCP is an Atlassian Preview feature and needs an admin to enable it per app install.
 - Redline is a decision aid, not a qualified ISO 26262 software tool.
 
 ## Built with
 
-atlassian-forge, rovo, mcp, jira, confluence, typescript, react, node.js, jest, github-actions
+atlassian-forge, rovo, mcp, a2a, cloudflare-workers, jira, confluence, typescript, react, node.js, jest, github-actions
 
 ## Links
 
