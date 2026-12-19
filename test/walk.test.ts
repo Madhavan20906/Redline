@@ -193,3 +193,8 @@ describe('helpers', () => {
     expect(excerptFor('')).toBe('');
   });
 });
+
+test('links: the result carries every retrieved link between its items, upper first, and nothing invented', async () => {
+  const r = await analyze(sampleGraph(), { changeKey: 'CR-1' });
+  expect(r.links).toEqual([['FSR-1', 'TSR-1'], ['H-1', 'SG-1'], ['SG-1', 'FSR-1'], ['SW-1', 'T-1'], ['SW-1', 'T-2'], ['TSR-1', 'SW-1']]);
+});

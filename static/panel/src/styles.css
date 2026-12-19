@@ -245,3 +245,27 @@ blockquote::before { content: open-quote; } blockquote::after { content: close-q
 
 .decision-reason { font-size: 13px; color: var(--ds-text-subtle); margin-top: 6px; }
 .decision-reason-high { color: var(--ds-text-danger); font-weight: 500; }
+
+/* ---------- traceability graph ---------- */
+.tg { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.tg-scroll { overflow-x: auto; padding-bottom: 4px; }
+.tg-canvas { position: relative; }
+.tg-col { position: absolute; top: 0; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ds-text-subtlest); }
+.tg-edges { position: absolute; inset: 0; pointer-events: none; }
+.tg-edge { fill: none; stroke: var(--ds-border-bold); stroke-width: 1.5; transition: opacity 120ms ease-out; }
+.tg-node {
+  position: absolute; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px;
+  padding: 2px 8px; border-radius: 6px; border: 1px solid var(--ds-border); background: var(--ds-surface-raised);
+  box-shadow: var(--ds-shadow-raised); font: inherit; color: var(--ds-text); cursor: pointer; text-align: left; overflow: hidden;
+  transition: opacity 120ms ease-out, border-color 120ms ease-out;
+}
+.tg-node:hover { border-color: var(--ds-border-bold); }
+.tg-key { font-family: var(--ds-font-family-code, ui-monospace, monospace); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tg-sub { font-size: 11px; color: var(--ds-text-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tg-asil { position: absolute; top: 4px; right: 6px; font-size: 11px; font-weight: 700; padding: 0 4px; border-radius: 3px; }
+.tg-changed { border: 2px solid var(--ds-border-danger); background: var(--ds-background-danger); }
+.tg-gap { border: 2px dashed var(--ds-border-warning); }
+.tg-sel { outline: 2px solid var(--ds-border-focused); outline-offset: 1px; }
+.tg-dim { opacity: .3; }
+.tg-detail { min-height: 40px; font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { .tg-edge, .tg-node { transition: none; } }

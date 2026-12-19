@@ -39,6 +39,21 @@ class Explorer {
     return ns;
   }
 
+  /** Every retrieved link between two of these keys, as [upper, lower] by level: what the walk actually saw. */
+  links(keys: Set<string>): [string, string][] {
+    const out = new Map<string, [string, string]>();
+    for (const [k, ns] of this.adj) {
+      const a = this.seen.get(k);
+      if (!a || !keys.has(k)) continue;
+      for (const b of ns) {
+        if (!keys.has(b.key) || LEVEL[a.kind] === LEVEL[b.kind]) continue;
+        const pair: [string, string] = LEVEL[a.kind] < LEVEL[b.kind] ? [a.key, b.key] : [b.key, a.key];
+        out.set(pair.join('>'), pair);
+      }
+    }
+    return [...out.values()].sort((x, y) => x.join().localeCompare(y.join()));
+  }
+
   /** BFS following only edges that go strictly up (lower level) or strictly down. */
   async closure(start: SafetyNode[], dir: 'up' | 'down'): Promise<Map<string, SafetyNode>> {
     const out = new Map<string, SafetyNode>();
@@ -128,6 +143,7 @@ export async function analyze(
     reverify,
     decisions,
     history,
+    links: ex.links(new Set(all.keys())),
     signoffs: relevance === 'not-in-safety-case' ? [] : requiredSignoffs(highestAsil, opts.matrix ?? DEFAULT_MATRIX),
     owners: [...new Set(start.map((n) => n.owner).filter((o): o is string => !!o))],
     gaps,

@@ -4,6 +4,7 @@ import type { PanelData, Verdict } from '../../../src/panel/view';
 import { gate, impactTree, signoffRows } from '../../../src/panel/view';
 import type { Api } from './api';
 import { getApi } from './api';
+import { TraceGraph } from './TraceGraph';
 import { Alert, Check, Chevron, Close, External, Info, Lock, Mark, Refresh, Warning } from './icons';
 
 // ---------- formatting ----------
@@ -273,6 +274,7 @@ function Impact({ d, busy, act, open, openUrl }: { d: PanelData; busy: Busy; act
 
       <Section title="Affected" aside={settled ? undefined : 'hazard down to code'} open={!settled}
         summary={settled ? tree.map((t) => t.node.key).join(' · ') : undefined}>
+        {tree.length > 0 && <TraceGraph r={r} onOpen={open} />}
         {tree.length === 0 ? <p className="muted">Nothing above or below the changed items.</p> : (
           <ul className="tree">
             {tree.map(({ node, depth, changed }) => (

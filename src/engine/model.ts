@@ -81,6 +81,7 @@ export interface ImpactResult {
   reverify: SafetyNode[];   // tests below the start set
   decisions: Decision[];   // to review, highest priority first
   history?: Decision[];    // superseded decisions: shown, never conflicts
+  links?: [string, string][];  // retrieved links between result items, [upper, lower]: drawn by the panel's graph
   signoffs: Role[];
   owners: string[];
   gaps: Gap[];
