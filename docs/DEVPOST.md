@@ -102,10 +102,11 @@ they can't change.
 
 ## What's next for Redline
 
-- Tie sign-off roles to Jira groups, so each role can only be signed by its holders.
-- A Teamwork Graph source behind the same `GraphSource` interface, and a connector that ingests the code
-  repository so files link to requirements natively.
-- Configurable approval matrices per project, beyond the ISO 26262 defaults.
+- Read test results straight from CI (JUnit XML) and an ALM export, with freshness, instead of the "Last
+  result:" line on test work items.
+- A typed safety-case schema in Jira fields, with ASIL decomposition checks.
+- A Teamwork Graph *read* source behind the same `GraphSource` interface (today the connector writes evidence
+  into the graph; the walk still reads Jira links through REST).
 
 ---
 
@@ -135,7 +136,7 @@ Full steps, with the exact values to expect: TESTING.md in the repository.
 
 ### Best use of Atlassian MCP
 
-Redline turns the safety case into a guard for AI coding agents. Its `rovo:mcp` module exposes seven tools.
+Redline turns the safety case into a guard for AI coding agents. Its `rovo:mcp` module exposes twelve tools.
 The three built for agents are `get_safety_context` (what this file implements), `check_change` (may I
 make this edit?) and `open_change_request` (route the edit through people). A `skill.md` in the repository
 gives the rule: check before editing `src/`, and if an ASIL comes back, don't edit, open a change request.
@@ -143,6 +144,12 @@ In the demo, Claude Code is asked to raise a battery cutoff voltage. It calls `c
 file implements an ASIL C requirement with a conflicting past decision, and opens a Jira change request
 linked to that requirement, with the Redline review already posted. The agent never signs or approves,
 because no tool can.
+
+`check_patch` takes the agent's actual unified diff. A trace map in the repository (`redline.trace.json`)
+maps files and functions to requirements; Redline maps each hunk to a requirement (by symbol, file or
+fallback glob, and says which), reports unmapped hunks, warns when the map is stale, and returns a verdict:
+not in the safety case, change request required, or requires review. The answer is deterministic and has a
+machine-readable `Data:` line, so an agent can act on it without guessing.
 
 ### Best Agents – Rovo/Assignable agents
 
@@ -154,27 +161,38 @@ deterministic engine over Jira REST, reading as the person who assigned it. No L
 never signs or approves: a work item with no safety links gets "Redline can't judge it".
 
 The Redline chat agent answers safety questions from a deterministic engine rather than from the model's guess.
-It has four reusable actions: `analyze-impact`, `required-signoffs`, `find-safety-gaps` (across a whole
-project) and `publish-impact-report`, which asks for confirmation because it writes a comment and a
-Confluence page. Its prompt forbids deciding impact itself, calling a change "safe", or claiming to sign, and
+It has nine actions, including `analyze-impact`, `find-safety-gaps` (across a whole project),
+`validate_release_readiness`, `investigate_decision_conflicts`, `get_traceability_chain` and
+`publish-impact-report` (which asks for confirmation because it writes a comment and a Confluence page). Three
+`rovo:skill` procedures (impact investigation, safety-case audit, release readiness) tell it which actions to
+chain. Verified on the demo site: asked "Is BS-17 ready for release?", Rovo loaded a Redline skill, called
+`validate_release_readiness`, and answered with the D-1 conflict, the two tests to re-run and the missing
+sign-offs. Its prompt forbids deciding impact itself, calling a change "safe", or claiming to sign, and
 it keeps every work item key clickable. The same actions are also exposed as MCP tools, so Rovo chat and
 external coding agents share one source of truth.
 
 ### Teamwork Graph
 
-**[Optional. Redline currently reads Jira links and Confluence through REST, not the Teamwork Graph API,
-so this write-up would be weak. Recommendation: skip this bonus rather than overstate it.]**
+Safety evidence usually lives outside Jira: HIL logs, datasheets, review notes in a Git repository. Redline
+ships a `graph:connector` ("Redline safety evidence") that ingests an evidence register from a public Git
+repository into the Teamwork Graph as `atlassian:document` objects. Each record is associated with the Jira
+requirements and tests whose code files it covers, so Rovo Search and Rovo Chat can find the evidence next to
+the work items. It validates the register strictly (public raw.githubusercontent URLs only, typed records),
+re-syncs every 6 hours through Teamwork Graph orchestration with an idempotent task runner, and mirrors
+deletions. Verified on the demo site: connected from Atlassian Administration, and the logs show 4 records
+accepted, 0 rejected. The graph walk itself still reads Jira links through REST.
 
 ---
 
 ## Limitations (keep this section: judges value honesty)
 
 - Sample data is invented and labelled as such.
-- Sign-off roles aren't tied to Jira groups yet: one person can sign several roles, so a single judge can
-  run the demo.
-- Decision conflicts come from decision pages mentioning a visited work item, not from understanding the
-  decision. A person confirms each one.
-- The graph source is Jira links and Confluence via REST, not yet the Teamwork Graph.
+- Sign-off roles are tied to Jira groups by an admin, with separation of duties by default. The invented
+  sample project uses a labelled demo policy (one person may hold several roles) so a single judge can run it.
+- Decision conflicts are HIGH only when a decision page has a structured record (parameter, limit, unit) and
+  the change states a proposed value; otherwise a mention gives MEDIUM or LOW. A person confirms each one.
+- The impact walk reads Jira links and Confluence via REST; the Teamwork Graph connector adds evidence, it is
+  not yet the walk's source.
 - Redline Reviewer runs on a Cloudflare Worker (no data stored, no LLM); it does not publish the Confluence
   report.
 - External MCP is an Atlassian Preview feature and needs an admin to enable it per app install.

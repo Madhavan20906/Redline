@@ -104,8 +104,8 @@ modules:
         syncFidelity: mirror
         supportsIncrementalSync: false
       icons:
-        light: resource:panel;icons/redline.svg
-        dark: resource:panel;icons/redline.svg
+        light: https://raw.githubusercontent.com/Madhavan20906/Redline/main/docs/icon.png
+        dark: https://raw.githubusercontent.com/Madhavan20906/Redline/main/docs/icon.png
       objectTypes:
         - atlassian:document
       orchestration:
