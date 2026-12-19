@@ -3,7 +3,7 @@
 import { Asil, Decision, GraphSource, Kind, LABEL_TO_KIND, SafetyNode } from '../engine/model';
 import { parseFiles, samePath } from '../engine/files';
 import { excerptFor, mentionedKeys, storageToText } from '../engine/decisions';
-import { AtlassianClient, RawIssue } from './client';
+import { AtlassianClient, RawIssue } from './http';
 
 export const ISSUE_FIELDS = ['summary', 'labels', 'description', 'assignee', 'issuelinks', 'project'];
 

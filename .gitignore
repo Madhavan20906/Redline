@@ -5,3 +5,6 @@ coverage/
 static/panel/build/
 .gemini/
 .serena/
+remote-agent/node_modules/
+remote-agent/dist/
+remote-agent/.wrangler/

@@ -1,39 +1,6 @@
 import { analyze } from '../src/engine/walk';
-import { AtlassianClient, RawIssue, RawPage } from '../src/graph/client';
 import { adfToText, asilOf, JiraGraph, kindOf } from '../src/graph/jira';
-import { SAMPLE_DECISIONS, SAMPLE_ITEMS } from '../src/seed/sample';
-import { sampleDescription, sampleLabels, decisionStorage } from '../src/seed/content';
-
-// Sample loaded into a fake Jira under real-looking keys (BMS-1…): the engine must give the same answer.
-function fakeSite() {
-  const keyOf = new Map(SAMPLE_ITEMS.map((it, i) => [it.ref, `BMS-${i + 1}`]));
-  const issues = new Map<string, RawIssue>();
-  for (const it of SAMPLE_ITEMS) {
-    issues.set(keyOf.get(it.ref)!, { key: keyOf.get(it.ref)!, fields: {
-      summary: it.summary, labels: sampleLabels(it), description: sampleDescription(it), issuelinks: [], project: { key: 'BMS' },
-      assignee: it.ref === 'TSR-1' ? { accountId: 'acc-arjun', displayName: 'Arjun Mehta' } : null,
-    } });
-  }
-  for (const it of SAMPLE_ITEMS) for (const l of it.links) {
-    const a = keyOf.get(it.ref)!, b = keyOf.get(l)!;
-    issues.get(a)!.fields.issuelinks!.push({ outwardIssue: { key: b } });
-    issues.get(b)!.fields.issuelinks!.push({ inwardIssue: { key: a } });
-  }
-  const pages: RawPage[] = SAMPLE_DECISIONS.map((d, i) => ({ id: String(100 + i), title: d.title, storage: decisionStorage(d, (r) => keyOf.get(r)!), url: `https://site/wiki/${100 + i}` }));
-  let calls = 0;
-  const client: AtlassianClient & { calls: () => number; failPages?: boolean } = {
-    calls: () => calls,
-    async getIssue(key) { calls++; return issues.get(key) ?? null; },
-    async searchIssues(jql) {
-      calls++;
-      const m = /key in \((.*)\)/.exec(jql);
-      if (m) return m[1].split(',').map((k) => issues.get(k.replace(/"/g, ''))).filter((x): x is RawIssue => !!x);
-      return [...issues.values()].filter((i) => i.fields.labels!.some((l) => l === 'safety-swreq' || l === 'safety-hwreq'));
-    },
-    async decisionPages() { calls++; if (client.failPages) throw new Error('Confluence search failed (403)'); return pages; },
-  };
-  return { client, key: (ref: string) => keyOf.get(ref)! };
-}
+import { fakeSite } from './fixtures';
 
 test('acceptance on Jira data: CR-1 → ASIL C, SG-1, H-1, T-1/T-2, D-1, owner mention id', async () => {
   const { client, key } = fakeSite();

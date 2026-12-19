@@ -69,6 +69,32 @@ modules:
         - find-safety-gaps
         - publish-impact-report
 
+  rovo:agentConnector:
+    - key: redline-reviewer
+      name: Redline Reviewer
+      description: Assign a change to me and I post the Redline impact review on it — affected safety items, decisions, tests to re-run and required sign-offs. I never sign or approve.
+      icon: resource:panel;icons/redline.svg
+      productContexts:
+        - jira
+      conversationStarters:
+        - Review this change
+      protocols:
+        agent2Agent:
+          version: '1.0'
+          jsonRpcTransport:
+            endpoint: redline-reviewer-ep
+
+  endpoint:
+    - key: redline-reviewer-ep
+      remote: reviewer-worker
+      route:
+        path: /a2a
+      auth:
+        appUserToken:
+          enabled: true
+        appSystemToken:
+          enabled: true
+
   action:
     - key: get_safety_context
       name: Get safety context
@@ -176,6 +202,12 @@ modules:
     - key: open-change-fn
       handler: index.openChangeRequest
 
+remotes:
+  - key: reviewer-worker
+    baseUrl: https://redline-reviewer.redline-reviewer.workers.dev
+    operations:
+      - compute # processes data, stores nothing
+
 resources:
   - key: panel
     path: static/panel/build
@@ -194,8 +226,17 @@ permissions:
     - read:space:confluence # v2 spaces list
     - read:page:confluence
     - write:page:confluence # v2 create/update the impact report
+    - read:app-user-token # Redline Reviewer reads as the assigning user
+    - read:app-system-token # and posts its review comment as Redline
 
 app:
+  rovo:
+    tag: redline
+    description: ISO 26262 change impact, required sign-offs and safety gaps from your Jira safety case
+    keywords:
+      - iso-26262
+      - change-impact
+      - safety-case
   runtime:
     name: nodejs24.x
   id: ari:cloud:ecosystem::app/9a7ea354-1082-49ae-a844-01643cbc58d4
