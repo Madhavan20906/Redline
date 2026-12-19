@@ -373,13 +373,13 @@ function Impact({ d, busy, act, open, openUrl }: { d: PanelData; busy: Busy; act
       <Section title="Gaps" count={r.gaps.length}>
         {r.gaps.length === 0 ? <p className="ok"><Check size={16} />Every affected item traces to a safety goal and has a test.</p> : (
           <ul className="gaps">
-            {r.gaps.map((gp) => {
+            {r.gaps.map((gp, i) => {
               const node = [...r.start, ...r.affected].find((n) => n.key === gp.key);
               return (
-                <li key={`${gp.type}-${gp.key}`} className={`gap gap-${gp.type}`}>
+                <li key={`${gp.type}-${gp.key}-${i}`} className={`gap gap-${gp.type}`}>
                   <Warning size={16} className="gap-icon" />
                   <div className="grow">
-                    <p>{gp.message}</p>
+                    <p>{(gp.type === 'unresolved' || gp.type === 'structure') && <span className="pill pill-danger gap-pill">{gp.type === 'unresolved' ? 'unresolved' : 'structure'}</span>}{gp.message}</p>
                     {node?.files?.map((f) => <code key={f} className="path">{f}</code>)}
                   </div>
                   {gp.key && <button type="button" className="btn btn-sm" onClick={() => open(gp.key!)}>Open {gp.key}</button>}

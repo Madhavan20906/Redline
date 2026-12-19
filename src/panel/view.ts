@@ -68,6 +68,8 @@ export function gate(d: PanelData): Gate {
   const unavailable = d.result.reverify.filter((t) => ev[t.key]?.state === 'UNAVAILABLE').map((t) => t.key);
   if (failed.length) reasons.push(`Latest external result failed for ${failed.join(', ')}.`);
   if (unavailable.length) reasons.push(`Test evidence for ${unavailable.join(', ')} could not be read, so Redline can't rule out a failure.`);
+  const bad = d.result.gaps.filter((g) => g.type === 'unresolved' || g.type === 'structure');
+  if (bad.length) reasons.push(`Fix the safety-case data first: ${[...new Set(bad.map((g) => g.key))].join(', ')} ${bad.length === 1 ? 'has a problem' : 'have problems'} Redline won't guess around.`);
   if (d.approval) reasons.push('Already approved.');
   return { canApprove: reasons.length === 0, missingRoles, reasons };
 }

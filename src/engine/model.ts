@@ -32,6 +32,10 @@ export interface SafetyNode {
   ownerId?: string;       // assignee accountId, for mentions
   lastResult?: string;    // tests: last result
   proposals?: Proposal[]; // changes: "Changes: parameter = value unit" lines
+  schema?: 'property' | 'labels';  // where kind/ASIL came from (typed property first)
+  findings?: string[];    // schema problems: each becomes an UNRESOLVED gap
+  decomposedFrom?: Asil;  // ASIL decomposition: this item is ASIL asil(decomposedFrom)...
+  partner?: string;       // ...together with this item
   url?: string;
 }
 
@@ -64,7 +68,7 @@ export type Role = 'owner' | 'safety-engineer' | 'safety-manager';
 export type ApprovalMatrix = Record<Asil | 'unknown', Role[]>;
 
 export interface Gap {
-  type: 'no-goal' | 'unverified' | 'not-in-safety-case';
+  type: 'no-goal' | 'unverified' | 'not-in-safety-case' | 'unresolved' | 'structure';
   key?: string;
   file?: string;
   message: string;

@@ -11,6 +11,7 @@ export interface RawIssue {
     issuelinks?: { inwardIssue?: { key: string }; outwardIssue?: { key: string } }[];
     project?: { key: string };
   };
+  properties?: Record<string, unknown>;   // requested: redline.safety (the typed schema)
 }
 export interface RawPage { id: string; title: string; storage: string; url?: string; createdAt?: string }
 
@@ -41,7 +42,7 @@ const enc = encodeURIComponent;
 export function atlassianClient(get: Get): AtlassianClient {
   return {
     async getIssue(key, fields) {
-      const res = await get('jira', `/rest/api/3/issue/${enc(key)}?fields=${enc(fields.join(','))}`);
+      const res = await get('jira', `/rest/api/3/issue/${enc(key)}?fields=${enc(fields.join(','))}&properties=redline.safety`);
       if (res.status === 404) return null;
       return json<RawIssue>(res, `Reading ${key}`);
     },
@@ -49,7 +50,7 @@ export function atlassianClient(get: Get): AtlassianClient {
       const out: RawIssue[] = [];
       let nextPageToken: string | undefined;
       do {
-        const params = new URLSearchParams({ jql, fields: fields.join(','), maxResults: '100' });
+        const params = new URLSearchParams({ jql, fields: fields.join(','), properties: 'redline.safety', maxResults: '100' });
         if (nextPageToken) params.set('nextPageToken', nextPageToken);
         const page = await json<{ issues: RawIssue[]; nextPageToken?: string; isLast?: boolean }>(
           await get('jira', `/rest/api/3/search/jql?${params}`), 'Jira search');

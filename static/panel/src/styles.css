@@ -273,3 +273,4 @@ blockquote::before { content: open-quote; } blockquote::after { content: close-q
 /* ---------- external test evidence ---------- */
 .ev-row .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ev-detail { font-size: 12px; }
+.gap-pill { margin-right: 6px; padding: 0 8px; }

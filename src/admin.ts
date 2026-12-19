@@ -3,6 +3,7 @@ import { route } from '@forge/api';
 import { RedlineError } from './engine/walk';
 import { Role } from './engine/model';
 import { RoleMap } from './engine/policy';
+import { propertyFromLabels, readTyped, SAFETY_PROPERTY, SafetyProperty } from './engine/schema';
 import { Fetchers, HttpError } from './graph/client';
 import type { store as realStore } from './store';
 
@@ -68,4 +69,57 @@ export async function save(d: AdminDeps, projectKey: unknown, roles: unknown, ex
   await d.store.saveRoles(projectKey, map);
   console.log('[redline-admin] roles saved', { projectKey, version: map.version });
   return map;
+}
+
+export interface MigrationItem { key: string; labels: string[]; property?: unknown }
+export interface MigrationPlan { write: { key: string; property: SafetyProperty }[]; already: string[]; conflicts: string[] }
+
+/** Pure: which items get a typed property from their labels. Existing properties are never overwritten. */
+export function planMigration(items: MigrationItem[]): MigrationPlan {
+  const plan: MigrationPlan = { write: [], already: [], conflicts: [] };
+  for (const it of items) {
+    const want = propertyFromLabels(it.labels);
+    if (!want) continue;
+    if (it.property === undefined || it.property === null) { plan.write.push({ key: it.key, property: want }); continue; }
+    const t = readTyped(it.property, it.labels, it.key);
+    if (t.findings.length) plan.conflicts.push(...t.findings);
+    else plan.already.push(it.key);
+  }
+  return plan;
+}
+
+const SAFETY_LABELS = ['safety-hazard', 'safety-goal', 'safety-fsr', 'safety-tsr', 'safety-swreq', 'safety-hwreq', 'safety-test'];
+export const MIGRATION_CAP = 500;     // writes per run; a re-run continues where it stopped
+const LIST_CAP = 5000;
+
+/** Write the typed property on every labelled item of a project that has none. dryRun: report only. */
+export async function migrate(d: AdminDeps, projectKey: unknown, dryRun: unknown) {
+  await requireAdmin(d.f);
+  if (typeof projectKey !== 'string' || !PROJECT.test(projectKey)) throw new RedlineError('bad-input', 'Which project?');
+  const items: MigrationItem[] = [];
+  let token: string | undefined;
+  do {
+    const params = new URLSearchParams({ jql: `project = "${projectKey}" AND labels in (${SAFETY_LABELS.join(',')}) ORDER BY key`, fields: 'labels', properties: SAFETY_PROPERTY, maxResults: '100' });
+    if (token) params.set('nextPageToken', token);
+    const page = await json<{ issues: { key: string; fields: { labels?: string[] }; properties?: Record<string, unknown> }[]; nextPageToken?: string }>(
+      await d.f.requestJira(route`/rest/api/3/search/jql?${params}`), 'Listing safety items');
+    items.push(...page.issues.map((i) => ({ key: i.key, labels: i.fields.labels ?? [], property: i.properties?.[SAFETY_PROPERTY] })));
+    token = page.nextPageToken;
+  } while (token && items.length < LIST_CAP);
+  const plan = planMigration(items);
+  const more = plan.write.length - MIGRATION_CAP;
+  plan.write = plan.write.slice(0, MIGRATION_CAP);
+  if (dryRun !== true) {
+    for (const w of plan.write) {   // sequential: stays well under Jira rate limits, and a failure stops cleanly
+      const res = await d.f.requestJira(route`/rest/api/3/issue/${w.key}/properties/${SAFETY_PROPERTY}`,
+        { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(w.property) });
+      if (!res.ok) throw new HttpError(res.status, `Writing the typed property on ${w.key}`, await res.text().catch(() => ''));
+    }
+    console.log('[redline-admin] schema migration', { projectKey, written: plan.write.length, conflicts: plan.conflicts.length });
+  }
+  const verb = dryRun === true ? 'Would write' : 'Wrote';
+  return {
+    written: dryRun === true ? 0 : plan.write.length, pending: dryRun === true ? plan.write.length : 0, already: plan.already.length, conflicts: plan.conflicts,
+    message: `${verb} the typed property on ${plan.write.length} item(s) in ${projectKey}; ${plan.already.length} already had it${plan.conflicts.length ? `; ${plan.conflicts.length} disagree with their labels (left alone, shown as UNRESOLVED in reviews)` : ''}.${more > 0 ? ` ${more} more need it: run again to continue.` : ''}${items.length >= LIST_CAP ? ` Only the first ${LIST_CAP} items were read.` : ''}`,
+  };
 }

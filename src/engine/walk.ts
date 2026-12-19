@@ -1,3 +1,4 @@
+import { validPair } from './schema';
 import {
   ASIL_ORDER, Asil, ApprovalMatrix, Gap, GraphSource, ImpactResult, LEVEL, SafetyNode,
 } from './model';
@@ -120,6 +121,18 @@ export async function analyze(
         gaps.push(unverified(r.key));
       }
     }
+  }
+
+  // Typed schema: unreadable or contradictory data, and goals without an ASIL, are UNRESOLVED (never guessed).
+  for (const n of all.values()) for (const message of n.findings ?? []) gaps.push({ type: 'unresolved', key: n.key, message });
+  for (const g of goals) if (!g.asil) gaps.push({ type: 'unresolved', key: g.key, message: `${g.key} is a safety goal with no ASIL, so the required sign-offs can't be worked out.` });
+  // Structure: an ASIL decomposition must name a partner that decomposes the same ASIL into a valid pair.
+  for (const n of [...all.values()].filter((x) => x.decomposedFrom)) {
+    const p = all.get(n.partner!) ?? await src.node(n.partner!);
+    const from = n.decomposedFrom!;
+    if (!p || !p.decomposedFrom) gaps.push({ type: 'structure', key: n.key, message: `${n.key} is decomposed from ASIL ${from} but its partner ${n.partner} ${p ? 'is not marked as decomposed' : 'was not found'}.` });
+    else if (p.decomposedFrom !== from || p.partner !== n.key) gaps.push({ type: 'structure', key: n.key, message: `${n.key} and ${p.key} don't point at each other as partners from the same ASIL (${from} vs ${p.decomposedFrom}).` });
+    else if (!n.asil || !p.asil || !validPair(from, n.asil, p.asil)) gaps.push({ type: 'structure', key: n.key, message: `${n.key} (${n.asil ?? '?'}) + ${p.key} (${p.asil ?? '?'}) is not a valid decomposition of ASIL ${from}.` });
   }
 
   const highestAsil = maxAsil(goals.map((g) => g.asil));

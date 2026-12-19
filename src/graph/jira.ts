@@ -1,6 +1,7 @@
 // GraphSource over Jira issue links + Confluence pages labelled safety-decision.
 // The fallback the brief requires; same interface as the Teamwork Graph source.
-import { Asil, Decision, GraphSource, Kind, LABEL_TO_KIND, SafetyNode } from '../engine/model';
+import { Decision, GraphSource, LABEL_TO_KIND, SafetyNode } from '../engine/model';
+import { readTyped, SAFETY_PROPERTY } from '../engine/schema';
 import { parseFiles, samePath } from '../engine/files';
 import { excerptFor, mentionedKeys, storageToText } from '../engine/decisions';
 import { parseProposals, parseRecord } from '../engine/conflicts';
@@ -19,26 +20,19 @@ export function adfToText(node: unknown): string {
   return ['paragraph', 'heading', 'listItem', 'codeBlock', 'blockquote'].includes(n.type ?? '') ? inner + '\n' : inner;
 }
 
-export function kindOf(labels: string[] = []): Kind | undefined {
-  for (const l of labels) { const k = LABEL_TO_KIND[l.toLowerCase()]; if (k) return k; }
-  return undefined;
-}
-export function asilOf(labels: string[] = []): Asil | undefined {
-  for (const l of labels) {
-    const m = /^asil-(qm|a|b|c|d)$/i.exec(l);
-    if (m) return (m[1].toUpperCase() === 'QM' ? 'QM' : m[1].toUpperCase()) as Asil;
-  }
-  return undefined;
-}
+export { kindOfLabels as kindOf, asilOfLabels as asilOf } from '../engine/schema';
 
 export function toNode(raw: RawIssue, site?: string): SafetyNode | null {
-  const kind = kindOf(raw.fields.labels);
+  const typed = readTyped(raw.properties?.[SAFETY_PROPERTY], raw.fields.labels, raw.key);
+  const kind = typed.kind;
   if (!kind) return null;
   const text = adfToText(raw.fields.description);
   const last = /^\s*last result\s*:\s*(.+)$/im.exec(text)?.[1]?.trim();
   return {
     key: raw.key, kind, summary: raw.fields.summary ?? raw.key,
-    asil: asilOf(raw.fields.labels),
+    asil: typed.asil, schema: typed.source,
+    ...(typed.findings.length ? { findings: typed.findings } : {}),
+    ...(typed.decomposedFrom ? { decomposedFrom: typed.decomposedFrom, partner: typed.partner } : {}),
     files: kind === 'swreq' || kind === 'hwreq' ? parseFiles(text) : undefined,
     owner: raw.fields.assignee?.displayName, ownerId: raw.fields.assignee?.accountId,
     lastResult: last, url: site ? `${site}/browse/${raw.key}` : undefined,

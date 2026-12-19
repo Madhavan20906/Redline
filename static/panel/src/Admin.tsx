@@ -10,7 +10,8 @@ const ROLES: { role: Role; label: string; hint: string }[] = [
   { role: 'safety-manager', label: 'Safety manager', hint: 'From ASIL C, or whenever the result is incomplete. Independent of the change author and assignee.' },
 ];
 interface Loaded { projects: { key: string; name: string }[]; groups: string[]; projectKey?: string; map: RoleMap | null }
-export interface AdminApi { load(projectKey?: string): Promise<Loaded>; save(projectKey: string, roles: Record<Role, string[]>, version: number): Promise<RoleMap>; upgradeSample(): Promise<{ upgraded: boolean; message: string }> }
+export interface AdminApi { load(projectKey?: string): Promise<Loaded>; save(projectKey: string, roles: Record<Role, string[]>, version: number): Promise<RoleMap>; upgradeSample(): Promise<{ upgraded: boolean; message: string }>; migrate(projectKey: string, dryRun: boolean): Promise<Migration> }
+interface Migration { written: number; pending: number; already: number; conflicts: string[]; message: string }
 
 async function forgeAdmin(): Promise<AdminApi> {
   const { invoke } = await import('@forge/bridge');
@@ -23,6 +24,7 @@ async function forgeAdmin(): Promise<AdminApi> {
     load: (projectKey) => call<Loaded>('adminLoad', { projectKey }),
     save: (projectKey, roles, version) => call<RoleMap>('adminSave', { projectKey, roles, version }),
     upgradeSample: () => call<{ upgraded: boolean; message: string }>('adminUpgradeSample', {}),
+    migrate: (projectKey, dryRun) => call<Migration>('adminMigrate', { projectKey, dryRun }),
   };
 }
 
@@ -34,6 +36,8 @@ function devAdmin(): AdminApi {
     save: async (_k, roles, version) => (map = { version: version + 1, by: 'Ada Admin', at: new Date().toISOString(),
       roles: Object.fromEntries(Object.entries(roles).map(([r, g]) => [r, { groups: g, users: [] }])) as unknown as RoleMap['roles'] }),
     upgradeSample: async () => ({ upgraded: false, message: 'No sample project is loaded on this site.' }),
+    migrate: async (k, dryRun) => ({ written: dryRun ? 0 : 12, pending: dryRun ? 12 : 0, already: 3, conflicts: ['BS-9: property says fsr, labels say tsr. Fix one; the property was used.'],
+      message: `${dryRun ? 'Would write' : 'Wrote'} the typed property on 12 item(s) in ${k}; 3 already had it; 1 disagree with their labels (left alone, shown as UNRESOLVED in reviews).` }),
   };
 }
 
@@ -44,9 +48,10 @@ export function Admin() {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [migration, setMigration] = useState<Migration | null>(null);
 
   const load = useCallback(async (a: AdminApi, key?: string) => {
-    setError(null); setSaved(null);
+    setError(null); setSaved(null); setMigration(null);
     try {
       const d = await a.load(key);
       setData(d);
@@ -116,6 +121,22 @@ export function Admin() {
                   try { setSaved((await api.upgradeSample()).message); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
                 })()}>Update the sample</button>
               </div>
+            </fieldset>
+            <fieldset className="role-set">
+              <legend>Typed safety-case data</legend>
+              <p className="meta">Redline reads a <code>redline.safety</code> issue property first (kind, ASIL, ASIL decomposition) and falls back to labels. This writes the property from the labels on every safety item in {data.projectKey} that has none. Existing properties are never overwritten; disagreements are listed and show as UNRESOLVED in reviews.</p>
+              <div className="admin-actions">
+                {(['check', 'write'] as const).map((mode) => (
+                  <button key={mode} type="button" className={mode === 'write' ? 'btn btn-primary' : 'btn'} disabled={busy || !data.projectKey || (mode === 'write' && !migration?.pending)}
+                    onClick={() => void (async () => {
+                      if (!api || !data.projectKey) return;
+                      setBusy(true); setError(null);
+                      try { setMigration(await api.migrate(data.projectKey, mode === 'check')); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+                    })()}>{mode === 'check' ? 'Check' : 'Write properties'}</button>
+                ))}
+              </div>
+              {migration && <div role="status"><p className="ok"><Check size={16} />{migration.message}</p>
+                {!!migration.conflicts.length && <ul className="meta">{migration.conflicts.map((c) => <li key={c}>{c}</li>)}</ul>}</div>}
             </fieldset>
           </>
         )}

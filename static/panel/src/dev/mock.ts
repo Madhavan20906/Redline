@@ -39,6 +39,9 @@ export function mockApi(): Api {
     const input = state === 'not-in-case' ? { filePath: 'src/ui/theme.c' } : { changeKey: key };
     const result = await analyze(graph(), input, { now: () => new Date(now) });
     if (state === 'limit') result.truncated = true;
+    if (state === 'schema') result.gaps.push(
+      { type: 'unresolved', key: 'TSR-1', message: 'TSR-1: property says tsr, labels say fsr. Fix one; the property was used.' },
+      { type: 'structure', key: 'SW-1', message: 'SW-1 (A) + SW-4 (A) is not a valid decomposition of ASIL C.' });
     if (state !== 'no-evidence') result.evidence = resolveEvidence(result.reverify, state === 'evidence-down'
       ? [{ name: 'CI (JUnit)', kind: 'junit', error: 'CI (JUnit): HTTP 404' }]
       : [{ name: 'CI (JUnit)', kind: 'junit', records: parseJUnit(junit, 'CI (JUnit)') }, { name: 'ALM export', kind: 'alm', records: parseAlm(JSON.parse(alm), 'ALM export') }],

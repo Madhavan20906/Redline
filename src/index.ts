@@ -78,6 +78,7 @@ function adminAction(name: string, run: (d: admin.AdminDeps, payload: Record<str
 }
 adminAction('adminLoad', (d, p) => admin.load(d, p.projectKey));
 adminAction('adminSave', (d, p) => admin.save(d, p.projectKey, p.roles, p.version));
+adminAction('adminMigrate', (d, p) => admin.migrate(d, p.projectKey, p.dryRun));
 adminAction('adminUpgradeSample', async (d) => {
   await admin.requireAdmin(d.f);
   const w = writer(d.f);
