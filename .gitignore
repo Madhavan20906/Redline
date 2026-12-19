@@ -4,3 +4,4 @@ coverage/
 .env
 static/panel/build/
 .gemini/
+.serena/
