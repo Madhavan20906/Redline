@@ -3,7 +3,11 @@ import { kvs } from '@forge/kvs';
 import { Signature } from './engine/signoffs';
 import { Verdict } from './panel/view';
 import type { Snapshot } from './engine/assessment';
-import type { SafetyPolicy } from './engine/policy';
+import type { RoleMap, SafetyPolicy } from './engine/policy';
+import type { Role } from './engine/model';
+
+/** Append-only record of every sign-off, verdict and approval on a work item. */
+export interface AuditEntry { id: string; action: 'sign' | 'verdict' | 'approve'; actor: string; name: string; role?: Role; detail?: string; assessment: string; at: string }
 
 export interface ReviewState {
   signatures: Signature[];
@@ -12,7 +16,7 @@ export interface ReviewState {
   approval?: { by: string; at: string; accountId?: string; assessment?: string };
   baseline?: Snapshot;          // the assessment people started signing against
 }
-export interface SampleState { changeKey: string; keys: Record<string, string>; projectKey: string; spaceId?: string; at: string }
+export interface SampleState { loadedBy?: string; changeKey: string; keys: Record<string, string>; projectKey: string; spaceId?: string; at: string }
 
 const EMPTY: ReviewState = { signatures: [], verdicts: {} };
 
@@ -29,4 +33,8 @@ export const store = {
   async saveSample(s: SampleState) { await kvs.set('sample', s); },
   async policy(projectKey: string): Promise<SafetyPolicy | undefined> { return (await kvs.get(`policy:${projectKey}`)) as SafetyPolicy | undefined; },
   async savePolicy(projectKey: string, p: SafetyPolicy) { await kvs.set(`policy:${projectKey}`, p); },
+  async roles(projectKey: string): Promise<RoleMap | undefined> { return (await kvs.get(`roles:${projectKey}`)) as RoleMap | undefined; },
+  async saveRoles(projectKey: string, m: RoleMap) { await kvs.set(`roles:${projectKey}`, m); },
+  async audit(issueKey: string): Promise<AuditEntry[]> { return ((await kvs.get(`audit:${issueKey}`)) as AuditEntry[] | undefined) ?? []; },
+  async appendAudit(issueKey: string, e: AuditEntry) { await kvs.set(`audit:${issueKey}`, [...(await store.audit(issueKey)), e]); },
 };

@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { Admin } from './Admin';
 import './styles.css';
 
 async function theme() {
@@ -15,4 +16,12 @@ async function theme() {
   }
 }
 
-void theme().finally(() => createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>));
+/** One bundle, two surfaces: the issue panel and the Jira admin page (Redline settings). */
+async function isAdmin() {
+  if (import.meta.env.DEV) return new URLSearchParams(location.search).has('admin');
+  const { view } = await import('@forge/bridge');
+  return (await view.getContext()).moduleKey === 'redline-settings';
+}
+
+void theme().then(isAdmin, () => false).then((admin) =>
+  createRoot(document.getElementById('root')!).render(<StrictMode>{admin ? <Admin /> : <App />}</StrictMode>));

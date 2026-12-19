@@ -10,12 +10,14 @@ import { decisionStorage, sampleDescription, sampleLabels } from './seed/content
 import type { ReviewState, SampleState, store as realStore } from './store';
 import type { Writer } from './atlassian';
 import { compare, describe, snapshot } from './engine/assessment';
-import { DEFAULT_POLICY, SAMPLE_POLICY, SafetyPolicy } from './engine/policy';
+import { DEFAULT_POLICY, mayHold, RoleMap, SAMPLE_POLICY, SafetyPolicy } from './engine/policy';
+import { ROLE_LABEL } from './engine/signoffs';
+import type { AuditEntry } from './store';
 
 export interface Deps {
   graph: GraphSource & { decisionsFailed?: string; projectNodes?(projectKey: string): Promise<SafetyNode[]> };
   store: typeof realStore;
-  writer: Pick<Writer, 'comment' | 'addLabel' | 'createIssue' | 'issueType' | 'issueTypeId' | 'link' | 'remoteLink' | 'space' | 'createPage' | 'updatePage' | 'labelPage'>;
+  writer: Pick<Writer, 'groupsOf' | 'people' | 'comment' | 'addLabel' | 'createIssue' | 'issueType' | 'issueTypeId' | 'link' | 'remoteLink' | 'space' | 'createPage' | 'updatePage' | 'labelPage'>;
   me: { accountId: string; name: string };
   site: string;                       // e.g. https://acme.atlassian.net
   source?: 'teamwork-graph' | 'jira';
@@ -30,8 +32,18 @@ export async function policyFor(d: Deps, projectKey: string): Promise<SafetyPoli
   return saved ?? (sample?.projectKey === projectKey ? SAMPLE_POLICY : DEFAULT_POLICY);
 }
 
+/** The project's role mapping: saved by an admin, else (sample project only) every role to whoever loaded the sample. */
+export async function roleMapFor(d: Deps, projectKey: string): Promise<RoleMap | undefined> {
+  const [saved, sample] = await Promise.all([d.store.roles(projectKey), d.store.sample()]);
+  if (saved || sample?.projectKey !== projectKey || !sample.loadedBy) return saved;
+  const me = { groups: [], users: [sample.loadedBy] };
+  return { version: 0, by: 'Sample loader', at: sample.at, note: 'Sample project: every role is mapped to the person who loaded the sample.',
+    roles: { owner: me, 'safety-engineer': me, 'safety-manager': me } };
+}
+
 export async function buildPanel(d: Deps, issueKey: string, saved?: ReviewState): Promise<PanelData> {
-  const policy = await policyFor(d, issueKey.split('-')[0]);
+  const project = issueKey.split('-')[0];
+  const [policy, roleMap] = await Promise.all([policyFor(d, project), roleMapFor(d, project)]);
   const result = await analyze(d.graph, { changeKey: issueKey }, { matrix: policy.matrix });
   const [s, ob, sample] = await Promise.all([saved ?? d.store.review(issueKey), d.store.onboarding(d.me.accountId), d.store.sample()]);
   const base: PanelData = {
@@ -41,9 +53,10 @@ export async function buildPanel(d: Deps, issueKey: string, saved?: ReviewState)
     source: d.source ?? 'jira', sourceNote: d.sourceNote,
     decisionsReadable: !d.graph.decisionsFailed,
     review: s.review ? { at: s.review.at, reportUrl: s.review.reportUrl } : undefined,
-    policy: { id: policy.id, version: policy.version, name: policy.name, separateRoles: policy.separateRoles },
+    policy: { id: policy.id, version: policy.version, name: policy.name, separateRoles: policy.separateRoles, independent: policy.independent },
+    roleMap: roleMap ? { version: roleMap.version, by: roleMap.by, at: roleMap.at, note: roleMap.note } : null,
   };
-  const assessment = snapshot(result, requiredRoles(base));
+  const assessment = snapshot(result, requiredRoles(base), { policy: `${policy.id}@${policy.version}`, roles: `v${roleMap?.version ?? 'none'}` });
   // Only signatures and approvals given against this exact assessment count: changed evidence voids them.
   const valid = s.signatures.filter((x) => x.assessment === assessment.id);
   const stale = s.signatures.length - valid.length;
@@ -56,13 +69,43 @@ export async function buildPanel(d: Deps, issueKey: string, saved?: ReviewState)
   };
 }
 
-export async function sign(d: Deps, issueKey: string, role: unknown): Promise<PanelData> {
+/** What the client saw: the assessment id it acted on and a unique id per click, so retries are idempotent. */
+export interface Submission { assessment?: unknown; requestId?: unknown }
+
+/** Replay and staleness checks shared by every write. Returns true when this request was already applied. */
+async function checkSubmission(d: Deps, issueKey: string, p: PanelData, sub: Submission): Promise<boolean> {
+  const rid = typeof sub.requestId === 'string' && /^[\w-]{8,64}$/.test(sub.requestId) ? sub.requestId : undefined;
+  if (rid && (await d.store.audit(issueKey)).some((e) => e.id === rid)) return true;
+  if (sub.assessment !== undefined && sub.assessment !== p.assessment!.id) {
+    throw new RedlineError('bad-input', 'The safety case changed since you opened the panel. Reload to see the new assessment, then try again.');
+  }
+  return false;
+}
+
+async function audit(d: Deps, issueKey: string, p: PanelData, sub: Submission, e: Pick<AuditEntry, 'action' | 'role' | 'detail'>) {
+  const id = typeof sub.requestId === 'string' && /^[\w-]{8,64}$/.test(sub.requestId) ? sub.requestId : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  await d.store.appendAudit(issueKey, { id, actor: d.me.accountId, name: d.me.name, assessment: p.assessment!.id, at: new Date().toISOString(), ...e });
+}
+
+export async function sign(d: Deps, issueKey: string, role: unknown, sub: Submission = {}): Promise<PanelData> {
   if (!ROLES.includes(role as Role)) throw new RedlineError('bad-input', 'Unknown sign-off role.');
   const s = await d.store.review(issueKey);
   const p = await buildPanel(d, issueKey, s);
+  if (await checkSubmission(d, issueKey, p, sub)) return p;
   if (p.approval) throw new RedlineError('bad-input', 'This change is already approved.');
   if (!requiredRoles(p).includes(role as Role)) throw new RedlineError('bad-input', 'That role is not required for this change.');
   if (p.signatures.some((x) => x.role === role)) throw new RedlineError('bad-input', 'Someone has already signed for that role.');
+  const map = await roleMapFor(d, issueKey.split('-')[0]);
+  if (!map) throw new RedlineError('forbidden', 'No sign-off roles are mapped to Jira groups for this project, so nobody can sign yet. A Jira admin sets them in Apps → Redline settings.');
+  if (!mayHold(map, role as Role, d.me.accountId, await d.writer.groupsOf(d.me.accountId))) {
+    throw new RedlineError('forbidden', `You are not in a Jira group mapped to ${ROLE_LABEL[role as Role].toLowerCase()} for this project.`);
+  }
+  if (p.policy?.independent?.includes(role as Role)) {
+    const who = await d.writer.people(issueKey);
+    if (who.reporter === d.me.accountId || who.assignee === d.me.accountId) {
+      throw new RedlineError('forbidden', `${ROLE_LABEL[role as Role]} must be independent of the change: its reporter and assignee can't sign this role.`);
+    }
+  }
   if (p.policy?.separateRoles && p.signatures.some((x) => x.accountId === d.me.accountId)) {
     throw new RedlineError('forbidden', `You have already signed for another role. The ${p.policy.name} policy needs a different person for each role.`);
   }
@@ -70,27 +113,38 @@ export async function sign(d: Deps, issueKey: string, role: unknown): Promise<Pa
   if (!p.signatures.length) s.baseline = p.assessment;
   s.signatures = [...p.signatures, { role: role as Role, by: d.me.name, at: new Date().toISOString(), accountId: d.me.accountId, assessment: p.assessment!.id }];
   await d.store.saveReview(issueKey, s);
+  await audit(d, issueKey, p, sub, { action: 'sign', role: role as Role });
   return buildPanel(d, issueKey, s);
 }
 
-export async function verdict(d: Deps, issueKey: string, decisionId: unknown, v: unknown): Promise<PanelData> {
+export async function verdict(d: Deps, issueKey: string, decisionId: unknown, v: unknown, sub: Submission = {}): Promise<PanelData> {
   if (v !== 'conflict' && v !== 'no-conflict') throw new RedlineError('bad-input', 'Answer must be conflict or not a conflict.');
   const s = await d.store.review(issueKey);
   const p = await buildPanel(d, issueKey, s);
+  if (await checkSubmission(d, issueKey, p, sub)) return p;
   if (p.approval) throw new RedlineError('bad-input', 'This change is already approved.');
   if (!p.result.decisions.some((x) => x.id === decisionId)) throw new RedlineError('bad-input', 'That decision is not linked to this change.');
   s.verdicts[decisionId as string] = { verdict: v as Verdict, by: d.me.name, at: new Date().toISOString() };
   await d.store.saveReview(issueKey, s);
+  await audit(d, issueKey, p, sub, { action: 'verdict', detail: `${decisionId}: ${v}` });
   return buildPanel(d, issueKey, s);
 }
 
-export async function approve(d: Deps, issueKey: string): Promise<PanelData> {
+export async function approve(d: Deps, issueKey: string, sub: Submission = {}): Promise<PanelData> {
   const s = await d.store.review(issueKey);
   const p = await buildPanel(d, issueKey, s);
+  if (await checkSubmission(d, issueKey, p, sub)) return p;
   const g = gate(p);
   if (!g.canApprove) throw new RedlineError('bad-input', `Approval is blocked. ${g.reasons.join(' ')}`);
+  // The approver must hold one of the required roles: approval is not open to anyone with the panel.
+  const map = (await roleMapFor(d, issueKey.split('-')[0]))!;
+  const groups = await d.writer.groupsOf(d.me.accountId);
+  if (!requiredRoles(p).some((r) => mayHold(map, r, d.me.accountId, groups))) {
+    throw new RedlineError('forbidden', 'Only someone mapped to one of the required sign-off roles can approve this change.');
+  }
   s.approval = { by: d.me.name, at: new Date().toISOString(), accountId: d.me.accountId, assessment: p.assessment!.id };
   await d.store.saveReview(issueKey, s);
+  await audit(d, issueKey, p, sub, { action: 'approve' });
   const after = await buildPanel(d, issueKey, s);
   if (s.review?.pageId) await publishReport(d, after, s);     // the audit record gains the approval
   await d.writer.comment(issueKey, { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [
@@ -152,7 +206,7 @@ export async function loadSample(d: Deps, issueKey: string, projectKey: string):
     const url = page.webui ? `${d.site}/wiki${page.webui}` : undefined;
     if (url) await Promise.all(dec.links.map((r) => d.writer.remoteLink(keys[r], url, dec.title)));
   }
-  const sample: SampleState = { changeKey: keys['CR-1'], keys, projectKey, spaceId: space.id, at: new Date().toISOString() };
+  const sample: SampleState = { loadedBy: d.me.accountId, changeKey: keys['CR-1'], keys, projectKey, spaceId: space.id, at: new Date().toISOString() };
   await d.store.saveSample(sample);
   return buildPanel(d, issueKey);
 }

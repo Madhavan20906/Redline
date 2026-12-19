@@ -55,6 +55,10 @@ export function mockApi(): Api {
       d.verdicts = { 'D-1': { verdict: 'conflict', by: 'Lena Fischer', at: '2026-12-18T09:35:00Z' } };
     }
     if (state === 'approved') d.approval = { by: 'Tomás Ruiz', at: '2026-12-18T09:54:00Z' };
+    d.policy = { id: 'redline-default', version: 2, name: 'Redline default (example)', separateRoles: true, independent: ['safety-engineer', 'safety-manager'] };
+    d.roleMap = state === 'no-roles' ? null : { version: 3, by: 'Ada Admin', at: now };
+    d.assessment = { id: '9f2c41d07ab3e815' } as PanelData['assessment'];
+    if (state === 'invalidated') d.invalidated = { signatures: 1, approval: false, changes: ['New tests to re-run: T-9.'] };
     return d;
   }
 

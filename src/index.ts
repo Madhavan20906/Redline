@@ -7,6 +7,7 @@ import { JiraGraph } from './graph/jira';
 import { writer } from './atlassian';
 import { store } from './store';
 import * as svc from './service';
+import * as admin from './admin';
 import * as rovo from './agent/actions';
 import type { ActionPayload } from './agent/actions';
 import type { Deps } from './service';
@@ -47,9 +48,9 @@ function action(name: string, run: (d: Deps, issueKey: string, payload: Record<s
 }
 
 action('load', (d, k) => svc.buildPanel(d, k));
-action('sign', (d, k, p) => svc.sign(d, k, p.role));
-action('verdict', (d, k, p) => svc.verdict(d, k, p.decisionId, p.verdict));
-action('approve', (d, k) => svc.approve(d, k));
+action('sign', (d, k, p) => svc.sign(d, k, p.role, p));
+action('verdict', (d, k, p) => svc.verdict(d, k, p.decisionId, p.verdict, p));
+action('approve', (d, k, p) => svc.approve(d, k, p));
 action('sendReview', (d, k) => svc.sendReview(d, k));
 action('loadSample', (d, k, _p, ctx) => {
   const projectKey = ctx.extension?.project?.key ?? k.split('-')[0];
@@ -58,6 +59,24 @@ action('loadSample', (d, k, _p, ctx) => {
 action('dismissOnboarding', (d, k) => svc.dismissOnboarding(d, k));
 
 export const panelHandler = resolver.getDefinitions();
+
+// Redline settings: Jira admin page.
+const adminResolver = new Resolver();
+function adminAction(name: string, run: (d: admin.AdminDeps, payload: Record<string, unknown>) => Promise<unknown>) {
+  adminResolver.define(name, async ({ payload }) => {
+    try {
+      const f = api.asUser();
+      const me = await writer(f).myself();
+      return await run({ f, store, me: { accountId: me.accountId, name: me.displayName } }, (payload ?? {}) as Record<string, unknown>);
+    } catch (e) {
+      console.error(`redline admin ${name} failed`, e instanceof Error ? e.message : 'error');
+      return { error: explain(e) };
+    }
+  });
+}
+adminAction('adminLoad', (d, p) => admin.load(d, p.projectKey));
+adminAction('adminSave', (d, p) => admin.save(d, p.projectKey, p.roles, p.version));
+export const adminHandler = adminResolver.getDefinitions();
 
 /** Rovo actions: same deps, as the person chatting. Errors come back as text the agent can relay. */
 function rovoAction(name: string, run: (d: Deps, p: ActionPayload) => Promise<string>) {

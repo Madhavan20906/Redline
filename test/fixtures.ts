@@ -6,7 +6,12 @@ import type { AtlassianClient, RawIssue, RawPage } from '../src/graph/http';
 import { decisionStorage, sampleDescription, sampleLabels } from '../src/seed/content';
 import type { ReviewState, SampleState } from '../src/store';
 
-export function setup(opts: { decisionsFail?: boolean } = {}) {
+/** The sample's three signers, each mapped to one role through a Jira group. */
+export const ROLE_MAP = { version: 1, by: 'Admin', at: '2026-12-01T00:00:00Z', roles: {
+  owner: { groups: ['bms-owners'], users: [] }, 'safety-engineer': { groups: ['fusa-engineers'], users: [] }, 'safety-manager': { groups: ['safety-managers'], users: [] } } };
+export const GROUPS: Record<string, string[]> = { 'acc-arjun': ['bms-owners', 'jira-users'], 'acc-lena': ['fusa-engineers', 'jira-users'], 'acc-sam': ['safety-managers', 'jira-users'] };
+
+export function setup(opts: { decisionsFail?: boolean; noRoles?: boolean } = {}) {
   const graph = Object.assign(new MemoryGraph(
     SAMPLE_ITEMS.map((i) => ({ key: i.ref, kind: i.kind, summary: i.summary, asil: i.asil, files: i.files,
       owner: i.ref === 'TSR-1' ? 'Arjun Mehta' : undefined, ownerId: i.ref === 'TSR-1' ? 'acc-arjun' : undefined })),
@@ -17,6 +22,8 @@ export function setup(opts: { decisionsFail?: boolean } = {}) {
     async projectNodes(this: MemoryGraph) { return SAMPLE_ITEMS.filter((i) => i.kind !== 'change').map((i) => this.get(i.ref)!); },
   });
   const db = new Map<string, unknown>();
+  if (!opts.noRoles) db.set('roles:CR', structuredClone(ROLE_MAP));
+  const people: Record<string, { reporter?: string; assignee?: string }> = {};
   const store = {
     review: async (k: string) => structuredClone((db.get(`review:${k}`) as ReviewState) ?? { signatures: [], verdicts: {} }),
     saveReview: async (k: string, s: ReviewState) => { db.set(`review:${k}`, structuredClone(s)); },
@@ -26,6 +33,10 @@ export function setup(opts: { decisionsFail?: boolean } = {}) {
     saveSample: async (s: SampleState) => { db.set('sample', s); },
     policy: async (k: string) => db.get(`policy:${k}`) as never,
     savePolicy: async (k: string, p: unknown) => { db.set(`policy:${k}`, p); },
+    roles: async (k: string) => db.get(`roles:${k}`) as never,
+    saveRoles: async (k: string, m: unknown) => { db.set(`roles:${k}`, structuredClone(m)); },
+    audit: async (k: string) => structuredClone((db.get(`audit:${k}`) as unknown[]) ?? []) as never,
+    appendAudit: async (k: string, e: unknown) => { db.set(`audit:${k}`, [...((db.get(`audit:${k}`) as unknown[]) ?? []), structuredClone(e)]); },
   };
   const calls: string[] = [];
   let n = 0;
@@ -41,9 +52,11 @@ export function setup(opts: { decisionsFail?: boolean } = {}) {
     createPage: async (_s, title) => { calls.push(`page ${title}`); return { id: `P${++n}`, webui: `/spaces/REDLINE/pages/${n}` }; },
     updatePage: async (id, _t, _b, v) => { calls.push(`update ${id} v${v}`); },
     labelPage: async (id, l) => { calls.push(`pagelabel ${id} ${l}`); },
+    groupsOf: async (a) => GROUPS[a] ?? [],
+    people: async (k) => people[k] ?? {},
   };
   const d: Deps = { graph, store: store as never, writer, me: { accountId: 'acc-lena', name: 'Lena Fischer' }, site: 'https://acme.atlassian.net' };
-  return { d, calls, db };
+  return { d, calls, db, people };
 }
 
 // Sample loaded into a fake Jira under real-looking keys (BMS-1…): the engine must give the same answer.

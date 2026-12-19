@@ -227,3 +227,18 @@ blockquote::before { content: open-quote; } blockquote::after { content: close-q
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- settings (admin page) ---------- */
+.admin { max-width: 880px; }
+.admin-body { display: flex; flex-direction: column; gap: 16px; padding: 16px; }
+.field { display: flex; flex-direction: column; gap: 4px; max-width: 360px; }
+.field-label { font-weight: 600; font-size: 13px; }
+.field select { min-height: 36px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--ds-border-input); background: var(--ds-background-input); color: var(--ds-text); font: inherit; }
+.role-set { border: 1px solid var(--ds-border); border-radius: 8px; padding: 12px 16px 16px; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.role-set legend { font-weight: 600; padding: 0 4px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 16px; border: 1px solid var(--ds-border); cursor: pointer; font-size: 13px; }
+.chip input { margin: 0; accent-color: var(--ds-background-brand-bold); }
+.chip-on { background: var(--ds-background-selected); border-color: var(--ds-border-selected); color: var(--ds-text-selected); }
+.chip:focus-within { outline: 2px solid var(--ds-border-focused); outline-offset: 2px; }
+.admin-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }

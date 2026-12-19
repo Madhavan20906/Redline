@@ -20,7 +20,8 @@ export interface PanelData {
   review?: { at: string; reportUrl?: string };
   approval?: { by: string; at: string };
   assessment?: Snapshot;            // what this result decided, with a stable id signatures are tied to
-  policy?: { id: string; version: number; name: string; separateRoles: boolean };
+  policy?: { id: string; version: number; name: string; separateRoles: boolean; independent?: Role[] };
+  roleMap?: { version: number; by: string; at: string; note?: string } | null;   // null: nobody is mapped, so nobody can sign
   invalidated?: { signatures: number; approval: boolean; changes: string[] };   // evidence changed since people signed
 }
 
@@ -58,6 +59,7 @@ export function gate(d: PanelData): Gate {
   if (d.result.relevance === 'not-in-safety-case') reasons.push('This work item is not in the safety case.');
   const names = missingRoles.map((r) => ROLE_LABEL[r].toLowerCase());
   if (names.length) reasons.push(`Waiting for ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]} sign-off.`);
+  if (d.roleMap === null) reasons.push('No sign-off roles are mapped to Jira groups for this project. A Jira admin sets them in Apps → Redline settings.');
   if (!d.decisionsReadable) reasons.push('Past decisions could not be checked.');
   const unreviewed = d.result.decisions.filter((x) => !d.verdicts[x.id]);
   if (unreviewed.length) reasons.push(`Mark ${unreviewed.map((x) => x.title.split(' ')[0]).join(', ')} as a conflict or not.`);

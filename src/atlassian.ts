@@ -14,6 +14,17 @@ export function writer(f: Fetchers) {
     async myself() {
       return ok<{ accountId: string; displayName: string }>(await f.requestJira(route`/rest/api/3/myself`), 'Reading your profile');
     },
+    /** Group names of an account; the server checks these on every sign-off. */
+    async groupsOf(accountId: string): Promise<string[]> {
+      const r = await ok<{ name: string }[]>(await f.requestJira(route`/rest/api/3/user/groups?accountId=${accountId}`), 'Reading your Jira groups');
+      return r.map((g) => g.name);
+    },
+    /** Reporter and assignee of a work item: the people policy can bar from independent roles. */
+    async people(key: string): Promise<{ reporter?: string; assignee?: string }> {
+      const r = await ok<{ fields: { reporter?: { accountId: string } | null; assignee?: { accountId: string } | null } }>(
+        await f.requestJira(route`/rest/api/3/issue/${key}?fields=reporter,assignee`), `Reading ${key}`);
+      return { reporter: r.fields.reporter?.accountId, assignee: r.fields.assignee?.accountId };
+    },
     async siteUrl() {
       return (await ok<{ baseUrl: string }>(await f.requestJira(route`/rest/api/3/serverInfo`), 'Reading site info')).baseUrl;
     },

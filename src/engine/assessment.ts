@@ -12,6 +12,7 @@ export interface Snapshot {
   relevance: ImpactResult['relevance'];
   hazards: string[]; goals: string[]; affected: string[]; tests: string[];
   decisions: string[]; roles: Role[]; gaps: string[]; truncated: boolean;
+  inputs: Record<string, string>;   // policy, role mapping (and later trace map, evidence) versions: part of the id
 }
 
 /** FNV-1a, two lanes → 16 hex chars. Change detection, not security: tampering is prevented by server-side storage. */
@@ -27,8 +28,9 @@ function hash(s: string): string {
 
 const keys = (xs: { key: string }[]) => xs.map((x) => x.key).sort();
 
-export function snapshot(r: ImpactResult, roles: Role[]): Snapshot {
+export function snapshot(r: ImpactResult, roles: Role[], inputs: Record<string, string> = {}): Snapshot {
   const body = {
+    inputs: Object.fromEntries(Object.entries(inputs).sort(([a], [b]) => a.localeCompare(b))),
     engine: ENGINE_VERSION, asil: r.highestAsil ?? 'unknown', relevance: r.relevance,
     hazards: keys(r.hazards), goals: keys(r.goals), affected: keys(r.affected), tests: keys(r.reverify),
     decisions: r.decisions.map((d) => d.id).sort(), roles: [...roles].sort(),
@@ -41,6 +43,7 @@ export interface Comparison {
   same: boolean;
   asil?: { from: string; to: string };
   relevance?: { from: string; to: string };
+  inputs?: string[];
   added: Record<'hazards' | 'goals' | 'affected' | 'tests' | 'decisions' | 'roles' | 'gaps', string[]>;
   removed: Record<'hazards' | 'goals' | 'affected' | 'tests' | 'decisions' | 'roles' | 'gaps', string[]>;
 }
@@ -49,6 +52,7 @@ const LISTS = ['hazards', 'goals', 'affected', 'tests', 'decisions', 'roles', 'g
 
 /** What changed between a baseline and now. Reproducible: depends only on the two snapshots. */
 export function compare(base: Snapshot, now: Snapshot): Comparison {
+  const inputs = Object.keys({ ...base.inputs, ...now.inputs }).filter((k) => base.inputs?.[k] !== now.inputs?.[k]);
   const added = {} as Comparison['added'], removed = {} as Comparison['removed'];
   for (const k of LISTS) {
     const a = new Set<string>(base[k]), b = new Set<string>(now[k]);
@@ -59,6 +63,7 @@ export function compare(base: Snapshot, now: Snapshot): Comparison {
     same: base.id === now.id,
     ...(base.asil !== now.asil ? { asil: { from: base.asil, to: now.asil } } : {}),
     ...(base.relevance !== now.relevance ? { relevance: { from: base.relevance, to: now.relevance } } : {}),
+    ...(inputs.length ? { inputs: inputs.map((k) => `${k} ${base.inputs?.[k] ?? 'none'} → ${now.inputs?.[k] ?? 'none'}`) } : {}),
     added, removed,
   };
 }
@@ -68,12 +73,13 @@ export function describe(c: Comparison): string[] {
   const out: string[] = [];
   if (c.asil) out.push(`ASIL changed from ${c.asil.from} to ${c.asil.to}.`);
   if (c.relevance) out.push(`Safety relevance changed from ${c.relevance.from} to ${c.relevance.to}.`);
+  for (const i of c.inputs ?? []) out.push(`Changed ${i}.`);
   const name: Record<(typeof LISTS)[number], string> = { hazards: 'hazards', goals: 'safety goals', affected: 'affected requirements',
     tests: 'tests to re-run', decisions: 'decisions', roles: 'required sign-offs', gaps: 'gaps' };
   for (const k of LISTS) {
     if (c.added[k].length) out.push(`New ${name[k]}: ${c.added[k].join(', ')}.`);
     if (c.removed[k].length) out.push(`No longer in ${name[k]}: ${c.removed[k].join(', ')}.`);
   }
-  if (!c.same && !out.length) out.push('The assessment changed (engine version or truncation).');
+  if (!c.same && !out.length) out.push('The assessment changed (policy, role mapping, engine version or truncation).');
   return out;
 }

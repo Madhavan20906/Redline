@@ -1,5 +1,11 @@
 # Redline — Codegeist 2026. Every module and scope here was checked against developer.atlassian.com (Dec 18).
 modules:
+  jira:adminPage:
+    - key: redline-settings
+      title: Redline settings
+      resource: panel
+      resolver:
+        function: admin-resolver
   jira:issuePanel:
     - key: redline-panel
       resource: panel
@@ -227,6 +233,8 @@ modules:
     - key: twg-task-fn
       handler: index.taskRunner
       timeoutSeconds: 900
+    - key: admin-resolver
+      handler: index.adminHandler
     - key: panel-resolver
       handler: index.panelHandler
     - key: analyze-impact-fn

@@ -2,6 +2,7 @@ jest.mock('@forge/kvs', () => ({ kvs: {} }));   // store.ts imports it; tests us
 import { MemoryGraph } from '../src/engine/memory';
 import { SAMPLE_DECISIONS, SAMPLE_ITEMS } from '../src/seed/sample';
 import * as svc from '../src/service';
+import { gate } from '../src/panel/view';
 import { setup } from './fixtures';
 import type { Deps } from '../src/service';
 
@@ -27,6 +28,7 @@ test('sign and verdict reject bad input', async () => {
   const { d } = setup();
   await expect(svc.sign(d, 'CR-1', 'admin')).rejects.toThrow('Unknown sign-off role');
   await expect(svc.sign(d, 'CR-2', 'safety-manager')).rejects.toThrow('not required');
+  d.me = { accountId: 'acc-arjun', name: 'Arjun Mehta' };
   await svc.sign(d, 'CR-1', 'owner');
   await expect(svc.sign(d, 'CR-1', 'owner')).rejects.toThrow('already signed');
   await expect(svc.verdict(d, 'CR-1', 'D-2', 'conflict')).rejects.toThrow('not linked');
@@ -84,14 +86,98 @@ test('dismissing onboarding is per person', async () => {
 });
 
 describe('assessments, invalidation and role separation', () => {
-  test('default policy: one person cannot hold two roles; the sample project allows it and says so', async () => {
+  test('dual role: the default policy refuses a second role from one person, even when they are mapped to both', async () => {
     const { d, db } = setup();
+    const map = db.get('roles:CR') as { roles: Record<string, { groups: string[] }> };
+    map.roles.owner.groups.push('fusa-engineers');
+    d.me = { accountId: 'acc-lena', name: 'Lena Fischer' };
     await svc.sign(d, 'CR-1', 'owner');
     await expect(svc.sign(d, 'CR-1', 'safety-engineer')).rejects.toThrow(/needs a different person for each role/);
-    db.set('sample', { projectKey: 'CR', changeKey: 'CR-1', keys: {}, at: '' });
+  });
+
+  test('group membership is checked on the server for every sign-off', async () => {
+    const { d } = setup();
+    d.me = { accountId: 'acc-lena', name: 'Lena Fischer' };          // fusa-engineers only
+    await expect(svc.sign(d, 'CR-1', 'safety-manager')).rejects.toThrow('not in a Jira group mapped to safety manager');
+    d.me = { accountId: 'acc-mallory', name: 'Mallory' };             // in no mapped group
+    await expect(svc.sign(d, 'CR-1', 'owner')).rejects.toThrow('not in a Jira group mapped to owner');
+  });
+
+  test('self-approval: the change reporter or assignee cannot sign an independent role', async () => {
+    const { d, people } = setup();
+    people['CR-1'] = { reporter: 'acc-lena', assignee: 'acc-sam' };
+    d.me = { accountId: 'acc-lena', name: 'Lena Fischer' };
+    await expect(svc.sign(d, 'CR-1', 'safety-engineer')).rejects.toThrow(/must be independent of the change/);
+    d.me = { accountId: 'acc-sam', name: 'Sam Okafor' };
+    await expect(svc.sign(d, 'CR-1', 'safety-manager')).rejects.toThrow(/must be independent of the change/);
+    people['CR-1'] = { reporter: 'acc-arjun' };                      // owner is not an independent role
+    d.me = { accountId: 'acc-arjun', name: 'Arjun Mehta' };
+    expect((await svc.sign(d, 'CR-1', 'owner')).signatures).toHaveLength(1);
+  });
+
+  test('missing role configuration blocks signing and approval; never "anyone can sign"', async () => {
+    const { d } = setup({ noRoles: true });
+    const p = await svc.buildPanel(d, 'CR-1');
+    expect(p.roleMap).toBeNull();
+    expect(gate(p).reasons.join(' ')).toMatch(/No sign-off roles are mapped/);
+    await expect(svc.sign(d, 'CR-1', 'owner')).rejects.toThrow(/nobody can sign yet/);
+    await expect(svc.approve(d, 'CR-1')).rejects.toThrow(/No sign-off roles are mapped/);
+  });
+
+  test('sample project: every role maps to the loader only, one person may hold several roles, and it says so', async () => {
+    const { d, db } = setup({ noRoles: true });
+    db.set('sample', { loadedBy: 'acc-lena', projectKey: 'CR', changeKey: 'CR-1', keys: {}, at: '2026-12-01' });
+    await svc.sign(d, 'CR-1', 'owner');
     const p = await svc.sign(d, 'CR-1', 'safety-engineer');
     expect(p.policy).toMatchObject({ id: 'redline-sample', separateRoles: false });
-    expect(p.signatures.map((x) => x.role)).toEqual(['owner', 'safety-engineer']);
+    expect(p.roleMap?.note).toMatch(/person who loaded the sample/);
+    d.me = { accountId: 'acc-sam', name: 'Sam Okafor' };
+    await expect(svc.sign(d, 'CR-1', 'safety-manager')).rejects.toThrow('not in a Jira group mapped');
+  });
+
+  test('replayed and stale submissions: a retry is applied once, an old assessment is refused', async () => {
+    const { d, db } = setup();
+    d.me = { accountId: 'acc-arjun', name: 'Arjun Mehta' };
+    const p0 = await svc.buildPanel(d, 'CR-1');
+    const sub = { assessment: p0.assessment!.id, requestId: 'req-00000001' };
+    await svc.sign(d, 'CR-1', 'owner', sub);
+    const again = await svc.sign(d, 'CR-1', 'owner', sub);             // network retry: no error, no duplicate
+    expect(again.signatures).toHaveLength(1);
+    expect((db.get('audit:CR-1') as unknown[])).toHaveLength(1);
+    d.me = { accountId: 'acc-lena', name: 'Lena Fischer' };
+    await expect(svc.sign(d, 'CR-1', 'safety-engineer', { assessment: 'deadbeefdeadbeef', requestId: 'req-00000002' }))
+      .rejects.toThrow(/safety case changed since you opened the panel/);
+  });
+
+  test('audit log is append-only and records actor, role, decision and assessment', async () => {
+    const { d, db } = setup();
+    await signAll(d, 'CR-1');
+    await svc.verdict(d, 'CR-1', 'D-1', 'conflict');
+    const p = await svc.approve(d, 'CR-1');
+    const log = db.get('audit:CR-1') as { action: string; actor: string; role?: string; detail?: string; assessment: string }[];
+    expect(log.map((e) => [e.action, e.actor, e.role ?? e.detail ?? ''])).toEqual([
+      ['sign', 'acc-arjun', 'owner'], ['sign', 'acc-lena', 'safety-engineer'], ['sign', 'acc-sam', 'safety-manager'],
+      ['verdict', 'acc-lena', 'D-1: conflict'], ['approve', 'acc-lena', ''],
+    ]);
+    expect(log.every((e) => e.assessment === p.assessment!.id)).toBe(true);
+  });
+
+  test('approver must hold a required role', async () => {
+    const { d } = setup();
+    await signAll(d, 'CR-1');
+    await svc.verdict(d, 'CR-1', 'D-1', 'no-conflict');
+    d.me = { accountId: 'acc-mallory', name: 'Mallory' };
+    await expect(svc.approve(d, 'CR-1')).rejects.toThrow('Only someone mapped to one of the required sign-off roles');
+  });
+
+  test('a new role mapping version invalidates sign-offs and says why', async () => {
+    const { d, db } = setup();
+    d.me = { accountId: 'acc-arjun', name: 'Arjun Mehta' };
+    await svc.sign(d, 'CR-1', 'owner');
+    (db.get('roles:CR') as { version: number }).version = 2;
+    const p = await svc.buildPanel(d, 'CR-1');
+    expect(p.signatures).toEqual([]);
+    expect(p.invalidated).toEqual({ signatures: 1, approval: false, changes: ['Changed roles v1 → v2.'] });
   });
 
   test('signatures record who and which assessment; a changed safety case voids them and the approval', async () => {

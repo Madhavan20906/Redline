@@ -253,6 +253,17 @@ function Impact({ d, busy, act, open, openUrl }: { d: PanelData; busy: Busy; act
           Redline can't read the Confluence pages labelled safety-decision. Affected items, tests and sign-offs are complete, but approval stays blocked: a missed conflict is the costly mistake.
         </Notice></div>
       )}
+      {(d.roleMap === null || d.invalidated) && (
+        <div className="notices">
+          {d.roleMap === null && <Notice tone="warning" icon={<Lock size={18} />} title="Nobody can sign yet">
+            No sign-off roles are mapped to Jira groups for this project. A Jira admin sets them in Apps → Redline settings. Redline never lets just anyone sign.
+          </Notice>}
+          {d.invalidated && <Notice tone="warning" icon={<Warning size={18} />} title="The safety case changed after people signed">
+            {d.invalidated.signatures ? `${plural(d.invalidated.signatures, 'sign-off')} no longer count${d.invalidated.signatures === 1 ? 's' : ''}` : 'Sign-offs still count'}
+            {d.invalidated.approval ? ' and the approval was withdrawn' : ''}. {d.invalidated.changes.join(' ')}
+          </Notice>}
+        </div>
+      )}
       {(r.truncated || d.sourceNote) && (
         <div className="notices">
           {r.truncated && <Notice tone="warning" icon={<Warning size={18} />} title="500-item limit reached">The walk stopped early, so results may be incomplete. A safety manager must sign off whatever the ASIL.</Notice>}
@@ -329,7 +340,7 @@ function Impact({ d, busy, act, open, openUrl }: { d: PanelData; busy: Busy; act
               </div>
               {row.signed ? <span className="pop"><Pill tone="success"><Check size={12} />Signed {whenShort(row.signed.at)}</Pill></span>
                 : approved ? null
-                  : <button type="button" className="btn btn-primary btn-sm" disabled={!!busy} aria-busy={busy === `sign-${row.role}`}
+                  : <button type="button" className="btn btn-primary btn-sm" disabled={!!busy || d.roleMap === null} aria-busy={busy === `sign-${row.role}`}
                     aria-label={`Sign off as ${row.label.toLowerCase()}`} onClick={() => sign(row.role, row.label)}>
                     {busy === `sign-${row.role}` ? 'Signing…' : 'Sign off'}
                   </button>}
@@ -337,6 +348,12 @@ function Impact({ d, busy, act, open, openUrl }: { d: PanelData; busy: Busy; act
           ))}
         </ul>
         {!approved && <p className="meta">Each person signs here themselves. Redline, Rovo and coding agents can't sign for anyone.</p>}
+        {d.policy && <p className="meta">
+          Policy: {d.policy.name} v{d.policy.version}{d.policy.separateRoles ? ' · one person per role' : ' · one person may hold several roles'}
+          {d.policy.independent?.length ? ` · ${list(d.policy.independent.map((x) => x.replace('-', ' ')))} independent of the change author and assignee` : ''}
+          {d.roleMap ? ` · roles v${d.roleMap.version} set by ${d.roleMap.by}` : ''}
+          {d.assessment ? <> · assessment <code>{d.assessment.id}</code></> : null}
+        </p>}
       </Section>
 
       <Section title="Gaps" count={r.gaps.length}>
