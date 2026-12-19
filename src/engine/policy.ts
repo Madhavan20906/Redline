@@ -2,6 +2,7 @@
 // Versioned and inspectable. These are example defaults for a decision aid, not ISO 26262 requirements.
 import { DEFAULT_MATRIX } from './signoffs';
 import { ApprovalMatrix, Role } from './model';
+import type { EvidenceSource } from './evidence';
 
 export interface SafetyPolicy {
   id: string;
@@ -12,6 +13,7 @@ export interface SafetyPolicy {
   independent: Role[];         // roles the change's reporter and assignee may not sign
   mapMaxAgeDays: number;       // a trace map reviewed longer ago than this is a finding
   mapMaxCommitsBehind: number; // ...or more commits behind the base revision than this
+  evidence?: { sources: EvidenceSource[]; maxAgeDays: number };  // external test results (CI JUnit, ALM export)
   note: string;
 }
 
@@ -25,6 +27,10 @@ export const DEFAULT_POLICY: SafetyPolicy = {
 /** Set only by "Load the sample safety project", so one person can walk through the demo; shown on every report. */
 export const SAMPLE_POLICY: SafetyPolicy = {
   ...DEFAULT_POLICY, id: 'redline-sample', name: 'Sample project (demo)', separateRoles: false, independent: [],
+  evidence: { maxAgeDays: 365, sources: [   // invented CI and ALM files in this repository
+    { name: 'CI (JUnit)', kind: 'junit', url: 'https://raw.githubusercontent.com/Madhavan20906/Redline/main/sample-repo/evidence/ci/junit.xml' },
+    { name: 'ALM export', kind: 'alm', url: 'https://raw.githubusercontent.com/Madhavan20906/Redline/main/sample-repo/evidence/alm/export.json' },
+  ] },
   note: 'Sample project only: one person may sign several roles so a single reviewer can try the full flow. Real projects use the default policy.',
 };
 

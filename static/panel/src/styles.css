@@ -269,3 +269,7 @@ blockquote::before { content: open-quote; } blockquote::after { content: close-q
 .tg-dim { opacity: .3; }
 .tg-detail { min-height: 40px; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .tg-edge, .tg-node { transition: none; } }
+
+/* ---------- external test evidence ---------- */
+.ev-row .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ev-detail { font-size: 12px; }

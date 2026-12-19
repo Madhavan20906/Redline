@@ -70,7 +70,7 @@ export function reportBody({ data: d, changeSummary, issueUrl, version, generate
   if (r.history?.length) out.push(`<p>History (superseded, not conflicts): ${r.history.map((x) => x.url ? `<a href="${esc(x.url)}">${esc(decisionRef(x.title))}</a>` : esc(decisionRef(x.title))).join(', ')}.</p>`);
 
   out.push('<h2>Tests</h2>');
-  out.push(r.reverify.length ? table(head('Test', 'Name', 'Last result'), r.reverify.map((t) => row(key(t.key), esc(t.summary), esc(t.lastResult ?? '—'))))
+  out.push(r.reverify.length ? table(head('Test', 'Name', 'Last result'), r.reverify.map((t) => row(key(t.key), esc(t.summary), esc(r.evidence?.[t.key] ? `${r.evidence[t.key].state}: ${r.evidence[t.key].detail}` : t.lastResult ?? '—'))))
     : '<p>No test sits below the changed items.</p>');
 
   out.push('<h2>Sign-offs</h2>');

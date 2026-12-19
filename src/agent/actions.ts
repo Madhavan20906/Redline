@@ -163,20 +163,20 @@ export async function releaseReadiness(d: Deps, p: ActionPayload): Promise<strin
   const status = panel.approval ? 'APPROVED' : r.relevance === 'not-in-safety-case' ? 'NOT_IN_SAFETY_CASE' : g.canApprove ? 'READY_FOR_HUMAN_APPROVAL' : 'BLOCKED';
   const unreviewed = r.decisions.filter((x) => !panel.verdicts[x.id]);
   const confirmed = r.decisions.filter((x) => panel.verdicts[x.id]?.verdict === 'conflict');
-  const untested = r.reverify.filter((t) => !t.lastResult || !/pass/i.test(t.lastResult));
+  const untested = r.reverify.filter((t) => r.evidence ? r.evidence[t.key]?.state !== 'PASSED' : !t.lastResult || !/pass/i.test(t.lastResult));
   const out = [
     `Release readiness for ${key}: ${status}.`,
     `Assessment ${panel.assessment?.id ?? 'n/a'} (engine ${panel.assessment?.engine ?? 'n/a'}, policy ${panel.policy ? `${panel.policy.name} v${panel.policy.version}` : 'n/a'}, roles ${panel.roleMap ? `v${panel.roleMap.version}` : 'not configured'}).`,
     `- ASIL: ${asilLabel(r.highestAsil)}. Safety goals: ${list(r.goals.map((x) => x.key)) || 'none'}.`,
     `- Sign-offs: ${signoffRows(panel).map((x) => `${x.label} ${x.signed ? `signed by ${x.signed.by}` : 'missing'}`).join('; ') || 'none required'}.`,
     `- Decisions: ${r.decisions.length ? r.decisions.map((x) => `${x.title.split(' ')[0]} ${x.priority ?? ''} priority, ${panel.verdicts[x.id] ? panel.verdicts[x.id].verdict : 'not reviewed'}`).join('; ') : 'none linked'}.`,
-    `- Tests to re-run: ${r.reverify.length ? r.reverify.map((t) => `${t.key} (${t.lastResult ?? 'no result recorded'})`).join(', ') : 'none'}.`,
+    `- Tests to re-run: ${r.reverify.length ? r.reverify.map((t) => `${t.key} (${r.evidence?.[t.key] ? `${r.evidence[t.key].state}: ${r.evidence[t.key].detail}` : t.lastResult ?? 'no result recorded'})`).join(', ') : 'none'}.`,
     `- Gaps: ${r.gaps.length ? r.gaps.map((x) => x.message).join(' ') : 'none'}.`,
   ];
   if (panel.invalidated) out.push(`- Changed since people signed: ${panel.invalidated.changes.join(' ') || 'the assessment changed'} ${panel.invalidated.signatures} sign-off(s) no longer count.`);
   const blockers = [...g.reasons];
   if (confirmed.length) blockers.push(`Confirmed conflict with ${list(confirmed.map((x) => x.title.split(' ')[0]))}: the change contradicts an accepted decision; resolve it before release.`);
-  if (untested.length) blockers.push(`No passing result recorded for ${list(untested.map((t) => t.key))}. Re-run before release.`);
+  if (untested.length) blockers.push(`No ${r.evidence ? 'fresh passing external result' : 'passing result recorded'} for ${list(untested.map((t) => t.key))}. Re-run before release.`);
   out.push(blockers.length ? `Blockers:\n${blockers.map((b) => `- ${b}`).join('\n')}` : 'No blockers recorded. A person still has to approve in the panel.');
   out.push(PEOPLE_SIGN);
   out.push(`Data: ${JSON.stringify({ schema: 'redline-readiness/1', issueKey: key, status, assessment: panel.assessment?.id, blockers,

@@ -5,6 +5,8 @@ import { gate, impactTree, signoffRows } from '../../../src/panel/view';
 import type { Api } from './api';
 import { getApi } from './api';
 import { TraceGraph } from './TraceGraph';
+
+const EV_TONE = { PASSED: 'pill-success', FAILED: 'pill-danger', STALE: 'pill-warning', MISSING: 'pill-warning', UNAVAILABLE: 'pill-danger' } as const;
 import { Alert, Check, Chevron, Close, External, Info, Lock, Mark, Refresh, Warning } from './icons';
 
 // ---------- formatting ----------
@@ -328,7 +330,14 @@ function Impact({ d, busy, act, open, openUrl }: { d: PanelData; busy: Busy; act
         {r.reverify.length === 0 ? <p className="muted">No test sits below the changed items.</p> : (
           <ul className="rows">
             {r.reverify.map((t) => (
-              <li key={t.key} className="row"><Key node={t} onOpen={open} /><span className="grow">{t.summary}</span>{t.lastResult && <span className="meta">{t.lastResult}</span>}</li>
+              <li key={t.key} className="row ev-row"><Key node={t} onOpen={open} />
+                <div className="grow">
+                  <span>{t.summary}</span>
+                  {r.evidence?.[t.key] && <span className="meta ev-detail">{r.evidence[t.key].detail}</span>}
+                </div>
+                {r.evidence?.[t.key] ? <span className={`pill ${EV_TONE[r.evidence[t.key].state]}`}>{r.evidence[t.key].state.toLowerCase()}</span>
+                  : t.lastResult && <span className="meta">{t.lastResult}</span>}
+              </li>
             ))}
           </ul>
         )}

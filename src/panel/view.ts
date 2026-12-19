@@ -63,6 +63,11 @@ export function gate(d: PanelData): Gate {
   if (!d.decisionsReadable) reasons.push('Past decisions could not be checked.');
   const unreviewed = d.result.decisions.filter((x) => !d.verdicts[x.id]);
   if (unreviewed.length) reasons.push(`Mark ${unreviewed.map((x) => x.title.split(' ')[0]).join(', ')} as a conflict or not.`);
+  const ev = d.result.evidence ?? {};
+  const failed = d.result.reverify.filter((t) => ev[t.key]?.state === 'FAILED').map((t) => t.key);
+  const unavailable = d.result.reverify.filter((t) => ev[t.key]?.state === 'UNAVAILABLE').map((t) => t.key);
+  if (failed.length) reasons.push(`Latest external result failed for ${failed.join(', ')}.`);
+  if (unavailable.length) reasons.push(`Test evidence for ${unavailable.join(', ')} could not be read, so Redline can't rule out a failure.`);
   if (d.approval) reasons.push('Already approved.');
   return { canApprove: reasons.length === 0, missingRoles, reasons };
 }

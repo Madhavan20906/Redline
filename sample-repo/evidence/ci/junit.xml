@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented CI output for the Redline sample project. Not from a real product. -->
+<testsuites name="bms-hil">
+  <testsuite name="hil.charge" tests="1" failures="0" timestamp="2026-12-17T09:12:00Z" hostname="hil-rig-2">
+    <testcase classname="hil.charge.Cutoff" name="HIL: cutoff triggers at 4.20 V ±10 mV" time="41.2"/>
+  </testsuite>
+  <testsuite name="sil.soc" tests="1" failures="0" timestamp="2026-06-02T14:30:00Z" hostname="ci-7">
+    <testcase classname="sil.soc.Fallback" name="SIL: SOC falls back to Kalman on NN fault" time="3.9"/>
+  </testsuite>
+</testsuites>

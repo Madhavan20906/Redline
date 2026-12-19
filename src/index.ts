@@ -1,5 +1,5 @@
 // Forge entry points. Resolver keys match static/panel/src/api.ts.
-import api from '@forge/api';
+import api, { fetch } from '@forge/api';
 import Resolver from '@forge/resolver';
 import { RedlineError } from './engine/walk';
 import { forgeClient, HttpError } from './graph/client';
@@ -19,7 +19,8 @@ async function deps(): Promise<Deps> {
   const f = api.asUser();          // act as the person using the panel: their permissions, their name
   const w = writer(f);
   const [me, site] = await Promise.all([w.myself(), w.siteUrl()]);
-  return { graph: new JiraGraph(forgeClient(f), site), store, writer: w, me: { accountId: me.accountId, name: me.displayName }, site, source: 'jira' };
+  return { graph: new JiraGraph(forgeClient(f), site), store, writer: w, me: { accountId: me.accountId, name: me.displayName }, site, source: 'jira',
+    fetchText: async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); } };
 }
 
 /** Errors become a message the panel can show; nothing is half-recorded silently. */

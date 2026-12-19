@@ -1,0 +1,9 @@
+{
+  "schema": "redline-alm/1",
+  "$comment": "Invented ALM export for the Redline sample project. Not from a real product or tool.",
+  "exported_at": "2026-12-18T07:00:00Z",
+  "records": [
+    { "test": "HIL: cutoff completes within 100 ms", "result": "passed", "executed_at": "2025-10-01T10:00:00Z" },
+    { "test": "SIL: SOC falls back to Kalman on NN fault", "result": "passed", "executed_at": "2026-11-20T16:45:00Z" }
+  ]
+}

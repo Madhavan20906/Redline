@@ -7,6 +7,9 @@ import { sampleDecision } from '../../../../src/seed/content';
 import { parseProposals } from '../../../../src/engine/conflicts';
 import type { PanelData } from '../../../../src/panel/view';
 import type { Api } from '../api';
+import { parseAlm, parseJUnit, resolveEvidence } from '../../../../src/engine/evidence';
+import junit from '../../../../sample-repo/evidence/ci/junit.xml?raw';
+import alm from '../../../../sample-repo/evidence/alm/export.json?raw';
 
 const OWNERS: Record<string, string> = { 'TSR-1': 'Arjun Mehta', 'TSR-2': 'Priya Nair', 'SW-3': 'Sam Okafor' };
 
@@ -36,6 +39,10 @@ export function mockApi(): Api {
     const input = state === 'not-in-case' ? { filePath: 'src/ui/theme.c' } : { changeKey: key };
     const result = await analyze(graph(), input, { now: () => new Date(now) });
     if (state === 'limit') result.truncated = true;
+    if (state !== 'no-evidence') result.evidence = resolveEvidence(result.reverify, state === 'evidence-down'
+      ? [{ name: 'CI (JUnit)', kind: 'junit', error: 'CI (JUnit): HTTP 404' }]
+      : [{ name: 'CI (JUnit)', kind: 'junit', records: parseJUnit(junit, 'CI (JUnit)') }, { name: 'ALM export', kind: 'alm', records: parseAlm(JSON.parse(alm), 'ALM export') }],
+      new Date(now), 365);
     const d: PanelData = {
       issueKey: state === 'not-in-case' ? 'BMS-41' : key,
       me: { accountId: 'me', name: 'Lena Fischer' },

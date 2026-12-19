@@ -13,6 +13,21 @@ import { compare, describe, snapshot } from './engine/assessment';
 import { DEFAULT_POLICY, mayHold, RoleMap, SAMPLE_POLICY, SafetyPolicy } from './engine/policy';
 import { ROLE_LABEL } from './engine/signoffs';
 import type { AuditEntry } from './store';
+import { checkEvidenceUrl, evidenceKey, LoadedSource, parseAlm, parseJUnit, resolveEvidence } from './engine/evidence';
+
+/** Fetch and parse each policy evidence source; a source that fails is recorded, never skipped silently. */
+async function loadEvidence(d: Deps, policy: SafetyPolicy): Promise<LoadedSource[]> {
+  return Promise.all((policy.evidence?.sources ?? []).map(async (s): Promise<LoadedSource> => {
+    try {
+      if (!checkEvidenceUrl(s.url)) throw new Error('only public raw.githubusercontent.com .xml/.json files are read.');
+      if (!d.fetchText) throw new Error('no network access here.');
+      const text = await d.fetchText(s.url);
+      return { name: s.name, kind: s.kind, records: s.kind === 'junit' ? parseJUnit(text, s.name) : parseAlm(JSON.parse(text), s.name) };
+    } catch (e) {
+      return { name: s.name, kind: s.kind, error: `${s.name}: ${(e as Error).message}` };
+    }
+  }));
+}
 
 export interface Deps {
   graph: GraphSource & { decisionsFailed?: string; projectNodes?(projectKey: string): Promise<SafetyNode[]> };
@@ -22,6 +37,7 @@ export interface Deps {
   site: string;                       // e.g. https://acme.atlassian.net
   source?: 'teamwork-graph' | 'jira';
   sourceNote?: string;
+  fetchText?: (url: string) => Promise<string>;   // external evidence; absent = sources report UNAVAILABLE
 }
 
 const ROLES: Role[] = ['owner', 'safety-engineer', 'safety-manager'];
@@ -44,7 +60,9 @@ export async function roleMapFor(d: Deps, projectKey: string): Promise<RoleMap |
 export async function buildPanel(d: Deps, issueKey: string, saved?: ReviewState): Promise<PanelData> {
   const project = issueKey.split('-')[0];
   const [policy, roleMap] = await Promise.all([policyFor(d, project), roleMapFor(d, project)]);
-  const result = await analyze(d.graph, { changeKey: issueKey }, { matrix: policy.matrix });
+  const [result, sources] = await Promise.all([analyze(d.graph, { changeKey: issueKey }, { matrix: policy.matrix }), loadEvidence(d, policy)]);
+  const evidence = resolveEvidence(result.reverify, sources, new Date(result.computedAt), policy.evidence?.maxAgeDays ?? 0);
+  if (evidence) result.evidence = evidence;
   const [s, ob, sample] = await Promise.all([saved ?? d.store.review(issueKey), d.store.onboarding(d.me.accountId), d.store.sample()]);
   const base: PanelData = {
     issueKey, me: d.me,
@@ -56,7 +74,7 @@ export async function buildPanel(d: Deps, issueKey: string, saved?: ReviewState)
     policy: { id: policy.id, version: policy.version, name: policy.name, separateRoles: policy.separateRoles, independent: policy.independent },
     roleMap: roleMap ? { version: roleMap.version, by: roleMap.by, at: roleMap.at, note: roleMap.note } : null,
   };
-  const assessment = snapshot(result, requiredRoles(base), { policy: `${policy.id}@${policy.version}`, roles: `v${roleMap?.version ?? 'none'}` });
+  const assessment = snapshot(result, requiredRoles(base), { policy: `${policy.id}@${policy.version}`, roles: `v${roleMap?.version ?? 'none'}`, evidence: evidenceKey(evidence) });
   // Only signatures and approvals given against this exact assessment count: changed evidence voids them.
   const valid = s.signatures.filter((x) => x.assessment === assessment.id);
   const stale = s.signatures.length - valid.length;
