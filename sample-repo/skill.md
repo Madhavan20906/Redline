@@ -23,13 +23,16 @@ Follow it for every change under `src/`, in this order:
    - `CHANGE_REQUEST_REQUIRED`: do not apply it. Go to step 4.
    - `REQUIRES_REVIEW`: do not apply it. Some of it could not be mapped with confidence, or the map is
      stale, or the requirement has no safety goal. Go to step 4 and quote the findings.
-4. **Open a review.** Call `open_change_request` with the main file path and the same description. Tell
-   the user the change request key, the decisions (with priority) and who must sign off.
+4. **Open a review.** Call `open_change_request` with the main file path, the same description and
+   `diff`: the exact diff from step 1. People then sign that patch, not a summary of it. Tell the user the
+   change request key, the decisions (with priority) and who must sign off.
 5. **Wait for people.** Redline never signs or approves, and neither do you. Sign-offs happen in the Redline
    panel on the work item, by people mapped to each role.
-6. **Verify before applying.** Call `validate_release_readiness` with the change request key. Apply the
-   change only when it says `APPROVED`. If it says the assessment changed since people signed, the change
-   needs signing again.
+6. **Verify before applying.** Call `check_patch` again with the same diff and `changeKey`: the change
+   request key. Apply the diff only when the verdict is `APPROVED_PATCH`, and apply it unchanged.
+   `PATCH_MISMATCH` means the diff is not the one people approved: do not apply it; apply the approved
+   diff exactly or open a new change request. If the approval no longer counts (the assessment changed),
+   the change needs signing again.
 
 ## What this does and does not enforce
 
