@@ -56,7 +56,9 @@ export function sections(d: PanelData): Line[] {
   out.push({ title: 'Tests', text: r.reverify.length ? `Re-run ${list(r.reverify.map((t) => t.key))}.` : 'No test sits below the changed items.' });
   const roles = requiredRoles(d);
   const signed = d.signatures.map((s) => `${ROLE_LABEL[s.role].toLowerCase()} (${s.by})`);
-  out.push({ title: 'Sign-offs', text: d.approval
+  out.push({ title: 'Sign-offs', text: d.statelessSignoffs
+    ? `Needed from ${list(roles.map((x) => ROLE_LABEL[x].toLowerCase()))}. The Redline panel shows who has signed and whether it is approved.`
+    : d.approval
     ? `All ${roles.length} signed. Approved by ${d.approval.by}.`
     : `Needed from ${list(roles.map((x) => ROLE_LABEL[x].toLowerCase()))}.${signed.length ? ` Signed so far: ${list(signed)}.` : ''}${g.missingRoles.length ? '' : ' All signed.'}` });
   out.push({ title: 'Gaps', text: r.gaps.length ? r.gaps.map((x) => x.message).join(' ') : 'None. Every affected item traces to a safety goal and has a test.' });
@@ -71,6 +73,7 @@ export function headline(d: PanelData): string {
   const g = gate(d);
   if (g.canApprove) return 'Impact review: ready to approve, all sign-offs recorded';
   if (r.relevance === 'unknown') return 'Impact review: safety relevance unknown, manual review required';
+  if (d.statelessSignoffs) return `Impact review: approval needs ${requiredRoles(d).length} sign-offs in the Redline panel`;
   return `Impact review: approval blocked until ${requiredRoles(d).length} sign-offs`;
 }
 

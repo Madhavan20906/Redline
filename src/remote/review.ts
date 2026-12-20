@@ -27,7 +27,7 @@ async function run(inv: Invocation, io: ReviewIo): Promise<string> {
   const panel: PanelData = {
     issueKey: key, me: { accountId: 'redline', name: 'Redline' },
     onboarding: { show: false, sampleLoaded: false, reviewSent: false },
-    result, signatures: [], verdicts: {}, source: 'jira', decisionsReadable: !graph.decisionsFailed,
+    result, signatures: [], verdicts: {}, source: 'jira', decisionsReadable: !graph.decisionsFailed, statelessSignoffs: true,
   };
   const lines = [
     `${asilLabel(result.highestAsil)}. ${headline(panel)}.`,

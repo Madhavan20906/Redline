@@ -80,3 +80,10 @@ test('report for an item outside the safety case', async () => {
   expect(html).toContain('is not in the safety case');
   expect(html).toContain('None: not in the safety case.');
 });
+
+test('a caller that cannot read sign-offs (Redline Reviewer) states what is needed, never "blocked" or "approved"', async () => {
+  const t = plainText(await data({ changeKey: 'CR-1' }, { statelessSignoffs: true }));
+  expect(t).toMatch(/^ASIL C\. Impact review: approval needs 3 sign-offs in the Redline panel\./);
+  expect(t).toContain('The Redline panel shows who has signed and whether it is approved.');
+  expect(t).not.toMatch(/blocked until|Approved by|All signed/);
+});

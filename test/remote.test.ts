@@ -82,7 +82,7 @@ describe('Redline Reviewer review over the REST client', () => {
     const { calls, w } = writer();
     const t = await reviewForAgent({ invocationType: 'ISSUE_ASSIGNMENT', issueKey: key('CR-1'), text: '' }, { client: atlassianClient(get), writer: w });
     expect(t.split('\n')).toEqual([
-      'ASIL C. Impact review: approval blocked until 3 sign-offs.',
+      'ASIL C. Impact review: approval needs 3 sign-offs in the Redline panel.',
       `Re-run ${key('T-1')} and ${key('T-2')}.`,
       'Sign-offs needed from owner, safety engineer and safety manager.',
       'May conflict with D-1: a person confirms in the panel.',

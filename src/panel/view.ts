@@ -17,6 +17,7 @@ export interface PanelData {
   source: 'teamwork-graph' | 'jira';
   sourceNote?: string;              // e.g. why the Teamwork Graph was not used
   decisionsReadable: boolean;       // false: Confluence could not be read → approval blocked
+  statelessSignoffs?: true;         // caller can't read stored sign-offs (Redline Reviewer): state needs, not status
   review?: { at: string; reportUrl?: string };
   approval?: { by: string; at: string; patch?: string };
   proposal?: { hash: string; files: string[]; changed: string[]; by: string; at: string };   // the exact diff people sign
