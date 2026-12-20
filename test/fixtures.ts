@@ -22,6 +22,7 @@ export function setup(opts: { decisionsFail?: boolean; noRoles?: boolean } = {})
   ), {
     decisionsFailed: opts.decisionsFail ? 'Confluence search failed (403)' : undefined,
     async projectNodes(this: MemoryGraph) { return SAMPLE_ITEMS.filter((i) => i.kind !== 'change').map((i) => this.get(i.ref)!); },
+    async projectChanges(this: MemoryGraph) { return SAMPLE_ITEMS.filter((i) => i.kind === 'change').map((i) => this.get(i.ref)!); },
   });
   const db = new Map<string, unknown>();
   if (!opts.noRoles) db.set('roles:CR', structuredClone(ROLE_MAP));
@@ -40,6 +41,10 @@ export function setup(opts: { decisionsFail?: boolean; noRoles?: boolean } = {})
     saveRoles: async (k: string, m: unknown) => { db.set(`roles:${k}`, structuredClone(m)); },
     audit: async (k: string) => structuredClone((db.get(`audit:${k}`) as unknown[]) ?? []) as never,
     appendAudit: async (k: string, e: unknown) => { db.set(`audit:${k}`, [...((db.get(`audit:${k}`) as unknown[]) ?? []), structuredClone(e)]); },
+    firewall: async (k: string) => structuredClone((db.get(`firewall:${k}`) as unknown[]) ?? []) as never,
+    appendFirewall: async (k: string, e: unknown) => { db.set(`firewall:${k}`, [...((db.get(`firewall:${k}`) as unknown[]) ?? []), structuredClone(e)]); },
+    exports: async (k: string) => structuredClone((db.get(`export:${k}`) as unknown[]) ?? []) as never,
+    appendExport: async (k: string, e: unknown) => { db.set(`export:${k}`, [...((db.get(`export:${k}`) as unknown[]) ?? []), structuredClone(e)]); },
   };
   const calls: string[] = [];
   let n = 0;

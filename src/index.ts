@@ -1,5 +1,5 @@
 // Forge entry points. Resolver keys match static/panel/src/api.ts.
-import api, { fetch } from '@forge/api';
+import api, { fetch, route } from '@forge/api';
 import Resolver from '@forge/resolver';
 import { RedlineError } from './engine/walk';
 import { forgeClient, HttpError } from './graph/client';
@@ -11,6 +11,7 @@ import { readGraphEvidence } from './connector/readback';
 import * as admin from './admin';
 import * as rovo from './agent/actions';
 import * as patch from './agent/patch';
+import * as insight from './agent/insight';
 import type { ActionPayload } from './agent/actions';
 import type { Deps } from './service';
 
@@ -21,7 +22,14 @@ async function deps(): Promise<Deps> {
   const w = writer(f);
   const [me, site] = await Promise.all([w.myself(), w.siteUrl()]);
   return { graph: new JiraGraph(forgeClient(f), site), store, writer: w, me: { accountId: me.accountId, name: me.displayName }, site, source: 'jira', graphEvidence: readGraphEvidence,
-    fetchText: async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); } };
+    fetchText: async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); },
+    changelog: async (key) => {
+      if (!/^[A-Z][A-Z0-9_]+-\d+$/.test(key)) return [];
+      const r = await f.requestJira(route`/rest/api/3/issue/${key}/changelog?maxResults=100`);
+      if (!r.ok) return [];
+      const j = await r.json() as { values?: { created: string; author?: { displayName?: string }; items?: { field: string; fromString?: string; toString?: string }[] }[] };
+      return (j.values ?? []).flatMap((h) => (h.items ?? []).map((i) => ({ at: new Date(h.created).toISOString(), author: h.author?.displayName ?? 'someone', field: i.field, from: i.fromString ?? undefined, to: i.toString ?? undefined })));
+    } };
 }
 
 /** Errors become a message the panel can show; nothing is half-recorded silently. */
@@ -60,6 +68,7 @@ action('loadSample', (d, k, _p, ctx) => {
   return svc.loadSample(d, k, projectKey);
 });
 action('dismissOnboarding', (d, k) => svc.dismissOnboarding(d, k));
+action('simulate', (d, k, p) => svc.simulatePanel(d, k, p.edits));
 
 export const panelHandler = resolver.getDefinitions();
 
@@ -80,6 +89,21 @@ function adminAction(name: string, run: (d: admin.AdminDeps, payload: Record<str
 adminAction('adminLoad', (d, p) => admin.load(d, p.projectKey));
 adminAction('adminSave', (d, p) => admin.save(d, p.projectKey, p.roles, p.version));
 adminAction('adminMigrate', (d, p) => admin.migrate(d, p.projectKey, p.dryRun));
+/** "Run as agent": the MCP tools, run from the settings page with the admin's own permissions, output shown verbatim. */
+const RUNNABLE: Record<string, (d: Deps, p: Record<string, unknown>) => Promise<string>> = {
+  check_change: (d, p) => rovo.checkChange(d, p), check_patch: (d, p) => patch.checkPatch(d, p), simulate_change: (d, p) => insight.simulateChange(d, p),
+  validate_release_readiness: (d, p) => rovo.releaseReadiness(d, p), get_traceability_chain: (d, p) => rovo.traceabilityChain(d, p),
+  explain_approval: (d, p) => insight.explainApproval(d, p), safety_case_metrics: (d, p) => insight.safetyCaseMetrics(d, p),
+  agent_firewall_log: (d, p) => insight.firewallLog(d, p), export_evidence: (d, p) => insight.exportEvidence(d, p), verify_evidence: (d, p) => insight.verifyEvidence(d, p),
+};
+adminAction('adminRun', async (d, p) => {
+  await admin.requireAdmin(d.f);
+  const tool = String(p.tool ?? '');
+  if (!RUNNABLE[tool]) throw new RedlineError('bad-input', `Unknown tool ${tool}.`);
+  const started = Date.now();
+  const text = await RUNNABLE[tool](await deps(), (p.input ?? {}) as Record<string, unknown>);
+  return { tool, text, ms: Date.now() - started };
+});
 adminAction('adminUpgradeSample', async (d) => {
   await admin.requireAdmin(d.f);
   const w = writer(d.f);
@@ -113,6 +137,12 @@ export const releaseReadiness = rovoAction('release-readiness', rovo.releaseRead
 export const investigateDecisions = rovoAction('investigate-decisions', rovo.investigateDecisions);
 export const traceabilityChain = rovoAction('traceability-chain', rovo.traceabilityChain);
 export const safetyPolicy = rovoAction('safety-policy', rovo.safetyPolicy);
+export const simulateChange = rovoAction('simulate_change', insight.simulateChange);
+export const explainApproval = rovoAction('explain_approval', insight.explainApproval);
+export const safetyCaseMetrics = rovoAction('safety_case_metrics', insight.safetyCaseMetrics);
+export const agentFirewallLog = rovoAction('agent_firewall_log', insight.firewallLog);
+export const exportEvidence = rovoAction('export_evidence', insight.exportEvidence);
+export const verifyEvidence = rovoAction('verify_evidence', insight.verifyEvidence);
 
 // Teamwork Graph connector: external safety evidence → documents linked to Jira work items.
 export { validateConnection, onConnectionChange, taskRunner } from './connector';

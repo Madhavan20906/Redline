@@ -1,5 +1,6 @@
 import type { Role } from '../../../src/engine/model';
 import type { PanelData, Verdict } from '../../../src/panel/view';
+import type { PanelSimulation } from '../../../src/engine/simulate';
 
 export interface Api {
   load(): Promise<PanelData>;
@@ -9,6 +10,7 @@ export interface Api {
   sendReview(): Promise<PanelData>;
   loadSample(): Promise<PanelData>;
   dismissOnboarding(): Promise<PanelData>;
+  simulate(edits: string): Promise<PanelSimulation>;
   openIssue(key: string): void;
   openUrl(url: string): void;
 }
@@ -34,6 +36,11 @@ async function forgeApi(): Promise<Api> {
     sendReview: () => call('sendReview'),
     loadSample: () => call('loadSample'),
     dismissOnboarding: () => call('dismissOnboarding'),
+    simulate: async (edits) => {
+      const res = (await invoke('simulate', { edits })) as PanelSimulation | { error: string };
+      if (res && typeof res === 'object' && 'error' in res) throw new Error(res.error);
+      return res as PanelSimulation;
+    },
     openIssue: (key) => void router.navigate(`/browse/${encodeURIComponent(key)}`),
     openUrl: (url) => void router.open(url),
   };

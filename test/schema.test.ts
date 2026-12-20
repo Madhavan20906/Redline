@@ -31,6 +31,8 @@ test('validPair: the decomposition schemes, either order', () => {
   expect(validPair('C', 'A', 'A')).toBe(false);
   expect(validPair('B', 'A', 'QM')).toBe(false);
   expect(validPair('QM', 'QM', 'QM')).toBe(false);
+  expect(validPair('D', 'B', 'A')).toBe(false);   // B+A sums below D: not a valid scheme
+  expect(validPair('D', 'C', 'QM')).toBe(false);
 });
 
 test('toNode: reads the property first, carries findings and decomposition', () => {

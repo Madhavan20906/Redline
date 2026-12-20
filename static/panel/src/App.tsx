@@ -5,6 +5,8 @@ import { gate, impactTree, signoffRows } from '../../../src/panel/view';
 import type { Api } from './api';
 import { getApi } from './api';
 import { TraceGraph } from './TraceGraph';
+import { WhatIf } from './WhatIf';
+import type { PanelSimulation } from '../../../src/engine/simulate';
 
 const EV_TONE = { PASSED: 'pill-success', FAILED: 'pill-danger', STALE: 'pill-warning', MISSING: 'pill-warning', UNAVAILABLE: 'pill-danger' } as const;
 import { Alert, Check, Chevron, Close, External, Info, Lock, Mark, Refresh, Warning } from './icons';
@@ -96,6 +98,7 @@ export function App() {
 
   const open = (key: string) => api.current?.openIssue(key);
   const openUrl = (url: string) => api.current?.openUrl(url);
+  const simulate = (edits: string) => api.current!.simulate(edits);
 
   return (
     <div className="panel">
@@ -118,21 +121,22 @@ export function App() {
 
       {error ? <ErrorView message={error} onRetry={load} />
         : !data ? <Loading />
-          : <Loaded d={data} busy={busy} act={act} open={open} openUrl={openUrl} />}
+          : <Loaded d={data} busy={busy} act={act} open={open} openUrl={openUrl} simulate={simulate} />}
     </div>
   );
 }
 
 type ActFn = (id: string, run: (a: Api) => Promise<PanelData>, ok?: string, failed?: string) => Promise<void>;
 
-function Loaded({ d, busy, act, open, openUrl }: { d: PanelData; busy: Busy; act: ActFn; open: (k: string) => void; openUrl: (u: string) => void }) {
+type Simulate = (edits: string) => Promise<PanelSimulation>;
+function Loaded({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy: Busy; act: ActFn; open: (k: string) => void; openUrl: (u: string) => void; simulate: Simulate }) {
   const r = d.result;
   return (
     <>
       {d.onboarding.show && <Onboarding d={d} busy={busy} act={act} open={open} />}
       {r.relevance === 'not-in-safety-case'
         ? <NotInCase d={d} busy={busy} act={act} />
-        : <Impact d={d} busy={busy} act={act} open={open} openUrl={openUrl} />}
+        : <Impact d={d} busy={busy} act={act} open={open} openUrl={openUrl} simulate={simulate} />}
     </>
   );
 }
@@ -205,7 +209,7 @@ function NotInCase({ d, busy, act }: { d: PanelData; busy: Busy; act: ActFn }) {
   );
 }
 
-function Impact({ d, busy, act, open, openUrl }: { d: PanelData; busy: Busy; act: ActFn; open: (k: string) => void; openUrl: (u: string) => void }) {
+function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy: Busy; act: ActFn; open: (k: string) => void; openUrl: (u: string) => void; simulate: Simulate }) {
   const r = d.result;
   const g = gate(d);
   const rows = signoffRows(d);
@@ -418,6 +422,15 @@ function Impact({ d, busy, act, open, openUrl }: { d: PanelData; busy: Busy; act
           </ul>
         )}
       </Section>
+
+      {r.relevance !== 'not-in-safety-case' && (
+        <Section title="What if" open={false} aside="simulate before you change it">
+          <WhatIf simulate={simulate} open={open} hints={{
+            goal: r.goals[0]?.key, test: r.reverify[0]?.key, req: r.start[0]?.key,
+            up: r.links?.find(([u, l]) => l === r.start[0]?.key)?.[0],
+          }} />
+        </Section>
+      )}
 
       <footer className="gatebar">
         {approved ? (

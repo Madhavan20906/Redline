@@ -10,9 +10,9 @@ safety relevance, and compares them with Redline's answer.
 
 | Safety case size | Cases (seeds) | Reviews | Match the oracle | Stopped at the 500-item cap | Engine time per review |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 60 items | 30 | 150 | 150 of 150 | 0 | 1.01 ms |
-| 300 items | 30 | 150 | 150 of 150 | 0 | 1.73 ms |
-| 1500 items | 30 | 150 | 150 of 150 | 0 | 0.96 ms |
+| 60 items | 30 | 150 | 150 of 150 | 0 | 0.48 ms |
+| 300 items | 30 | 150 | 150 of 150 | 0 | 0.29 ms |
+| 1500 items | 30 | 150 | 150 of 150 | 0 | 0.3 ms |
 
 Random cases come from `src/seed/random.ts` (seeded, so every number reproduces): all six levels, orphans,
 skip-level links and cycles. A review that hits the 500-item cap is not compared: Redline says the walk was cut
@@ -21,7 +21,7 @@ on a real site the Jira round trips dominate (see 3).
 
 ## 2. Every break in the sample safety case is handled correctly
 
-The sample has 13 links. We deleted each one in turn (13 broken safety cases, plus the intact one)
+The sample has 13 links. The test deletes each one in turn (13 broken safety cases, plus the intact one)
 and re-ran the project-wide gap check and every change review. In 14 of 14 cases Redline's gaps,
 ASIL and tests matched the oracle exactly. 10 of the 13 deletions changed Redline's answer;
 the rest removed a link that had a second path, and the oracle agrees nothing should change.
@@ -31,6 +31,23 @@ the rest removed a link that had a second path, and the oracle agrees nothing sh
 Over the REST client (the same code the panel, the Rovo actions and the assignable agent use), a review of
 the sample change CR-1 made 7 Jira/Confluence reads; CR-2 made 3. Linked issues are fetched in
 batches (`key in (…)`), one level of the walk per request.
+
+## 4. Invariants under adversarial input
+
+`test/invariants.test.ts` builds 40 adversarial safety cases (40 to 400 items, cycles, self-links, links to
+items that don't exist, safety goals with no ASIL, contradictory typed data) and checks on every review that:
+the walk terminates within the cap; broken traceability is reported; a requirement with no test blocks approval
+even when every role has signed; an unknown ASIL is flagged and blocks approval; contradictory data blocks
+approval; unreadable Confluence never lets a change through; an item outside the safety case is never approved
+as a safety change; the same graph replays to the same assessment id. It also checks that insertion order
+doesn't change the answer, that adding a link never loses a goal or test, that a truncated walk escalates to the
+safety manager, and that the what-if simulator gives the same answer as editing an independent copy of the graph.
+Each invariant must be exercised at least once, so none passes vacuously.
+
+## 5. Mutation testing
+
+`node scripts/mutate.mjs` injects 24 deliberate bugs into the safety logic, one at a time, and runs the whole
+suite against each. Results are in [MUTATION.md](MUTATION.md).
 
 ## What this does not show
 

@@ -282,3 +282,45 @@ blockquote::before { content: open-quote; } blockquote::after { content: close-q
 .patch .add { background: var(--ds-background-success, #dcfff1); color: var(--ds-text-success, #216e4e); }
 .patch .del { background: var(--ds-background-danger, #ffeceb); color: var(--ds-text-danger, #ae2e24); }
 .patch .file { color: var(--ds-text-subtle, #44546f); font-weight: 600; }
+
+/* Settings page: setup checklist, Run as agent, metrics. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.checklist { margin: 12px 0 16px; padding: 12px 14px; border: 1px solid var(--ds-border, #dcdfe4); border-radius: 8px; }
+.checklist-head { margin: 0 0 8px; }
+.checklist ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.checklist li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: start; }
+.step-mark { width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; border: 1.5px solid var(--ds-border-bold, #8590a2); display: grid; place-items: center; }
+.step-done .step-mark { background: var(--ds-background-success-bold, #1f845a); border-color: transparent; color: var(--ds-text-inverse, #fff); }
+.step-label { font-weight: 600; display: block; }
+.step-detail { display: block; }
+.field textarea, .field input[type="text"] { width: 100%; box-sizing: border-box; font: 12px/1.45 var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  padding: 6px 8px; border: 1px solid var(--ds-border-input, #8590a2); border-radius: 4px; background: var(--ds-background-input, #fff); color: var(--ds-text, #172b4d); resize: vertical; }
+.field textarea:focus-visible, .field input[type="text"]:focus-visible { outline: 2px solid var(--ds-border-focused, #388bff); outline-offset: 1px; }
+.runner-result { margin-top: 10px; }
+.runner-out { margin: 6px 0 0; padding: 10px; max-height: 420px; overflow: auto; white-space: pre-wrap; word-break: break-word; border-radius: 6px;
+  background: var(--ds-background-neutral, #f1f2f4); font: 12px/1.5 var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); }
+.metrics { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 13px; }
+.metrics th, .metrics td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--ds-border, #dcdfe4); }
+.metrics thead th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--ds-text-subtlest, #626f86); }
+.metrics th[scope="row"] { font-weight: 500; }
+.metrics .num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.keylink { margin: 0 4px 4px 0; padding: 1px 6px; border: 1px solid var(--ds-border, #dcdfe4); border-radius: 4px; background: none; color: var(--ds-link, #0c66e4);
+  font: 12px var(--ds-font-family-code, ui-monospace, monospace); cursor: pointer; }
+.keylink:hover { text-decoration: underline; }
+.keylink:focus-visible { outline: 2px solid var(--ds-border-focused, #388bff); outline-offset: 1px; }
+@media (max-width: 520px) { .metrics thead { display: none; } .metrics tr { display: grid; padding: 6px 0; border-bottom: 1px solid var(--ds-border, #dcdfe4); } .metrics th, .metrics td { border: 0; padding: 2px 0; } }
+
+/* What if */
+.whatif .chips { margin: 6px 0; }
+.whatif .chip { cursor: pointer; font: 12px var(--ds-font-family-code, ui-monospace, monospace); }
+.whatif-result { margin-top: 10px; display: grid; gap: 6px; }
+.whatif-asil { margin: 0; font-weight: 600; }
+.whatif-up { color: var(--ds-text-danger, #ae2e24); }
+.whatif-down { color: var(--ds-text-warning, #a54800); }
+.whatif-risk { margin: 0; padding-left: 18px; }
+.whatif-row { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.whatif-row .field-label { min-width: 120px; }
+.keylink-add { color: var(--ds-text-danger, #ae2e24); }
+.keylink-del { color: var(--ds-text-subtle, #44546f); text-decoration: line-through; }
+.whatif textarea { width: 100%; box-sizing: border-box; font: 13px var(--ds-font-family-code, ui-monospace, monospace); }
+.whatif .btn { margin-top: 6px; }

@@ -1,5 +1,6 @@
 // Dev-only harness: the real engine on the invented sample, no Forge. ?state= picks a scenario, ?theme=dark.
 import { analyze } from '../../../../src/engine/walk';
+import { parseEdits, simulate } from '../../../../src/engine/simulate';
 import { MemoryGraph } from '../../../../src/engine/memory';
 import { excerptFor } from '../../../../src/engine/decisions';
 import { SAMPLE_DECISIONS, SAMPLE_ITEMS } from '../../../../src/seed/sample';
@@ -90,6 +91,7 @@ export function mockApi(): Api {
     sendReview: async () => delay((data = { ...data, review: { at: stamp(), reportUrl: '#report' }, onboarding: { ...data.onboarding, reviewSent: true } }), 900),
     loadSample: async () => delay((data = { ...data, onboarding: { ...data.onboarding, sampleLoaded: true } }), 1200),
     dismissOnboarding: async () => delay((data = { ...data, onboarding: { ...data.onboarding, show: false } }), 50),
+    simulate: async (edits) => { const { before: _b, after, ...rest } = await simulate(graph(), data.issueKey, parseEdits(edits)); return { ...rest, afterRelevance: after.relevance }; },
     openIssue: (key) => console.info('[dev] open issue', key),
     openUrl: (url) => console.info('[dev] open url', url),
   };

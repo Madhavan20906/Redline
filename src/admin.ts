@@ -40,7 +40,16 @@ export async function load(d: AdminDeps, projectKey?: unknown) {
     groups: groups.groups.map((g) => g.name).sort((a, b) => a.localeCompare(b)),
     projectKey: key,
     map: key ? (await d.store.roles(key)) ?? null : null,
+    setup: key ? await setupState(d, key) : null,
   };
+}
+
+/** Adoption checklist, from stored state only. "Agent requests" proves MCP tools are on and used; Redline can't read the toggle itself. */
+async function setupState(d: AdminDeps, key: string) {
+  const s = d.store as Partial<typeof realStore>;
+  const [map, sample, agent, connections] = await Promise.all([d.store.roles(key), s.sample?.(), s.firewall?.(key), s.connections?.()]);
+  return { roles: !!map || sample?.projectKey === key, rolesFromSample: !map && sample?.projectKey === key, sample: !!sample, sampleProject: sample?.projectKey, sampleChange: sample?.changeKey,
+    agentRequests: agent?.length ?? 0, lastAgentRequest: agent?.at(-1)?.at, connector: (connections ?? 0) > 0 };
 }
 
 /** Strict: exactly the three roles, group names only (≤ 20 per role), at least one group per role. */

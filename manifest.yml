@@ -74,6 +74,12 @@ modules:
         - investigate_decision_conflicts
         - get_traceability_chain
         - get_safety_policy
+        - simulate_change
+        - explain_approval
+        - safety_case_metrics
+        - agent_firewall_log
+        - export_evidence
+        - verify_evidence
       skills:
         - safety-impact-investigation
         - safety-case-audit
@@ -95,6 +101,12 @@ modules:
         - required-signoffs
         - find-safety-gaps
         - publish-impact-report
+        - simulate_change
+        - explain_approval
+        - safety_case_metrics
+        - agent_firewall_log
+        - export_evidence
+        - verify_evidence
 
   graph:connector:
     - key: redline-evidence
@@ -332,6 +344,78 @@ modules:
           required: false
           description: The Jira project key, for example KAN. Leave empty to use the project of the work item the person is viewing.
 
+    - key: simulate_change
+      name: Simulate a change
+      function: simulate-fn
+      actionVerb: GET
+      description: 'What-if on the live safety case, nothing written: set a value, remove an item, change an ASIL, cut or add a link. Returns newly affected goals, hazards, tests, sign-offs, lost traceability and risk changes.'
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The change work item's key, for example BS-17. Leave empty to use the work item the person is viewing.
+        edits:
+          title: Edits
+          type: string
+          required: true
+          description: 'One per line: set charge_cutoff_voltage = 4.25 V | remove BS-15 | asil BS-5 D | unlink BS-7 BS-9 | link BS-9 BS-12'
+    - key: explain_approval
+      name: Explain an approval
+      function: explain-fn
+      actionVerb: GET
+      description: Why a change was approved (who signed what, against which assessment) and exactly what changed in the safety case and in Jira since, with an audit hash-chain check.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The change work item's key, for example BS-17. Leave empty to use the work item the person is viewing.
+    - key: safety_case_metrics
+      name: Safety-case health
+      function: metrics-fn
+      actionVerb: GET
+      description: Measured coverage of a project's safety case from the graph, each number with its work items. Goal traceability, test coverage, unknown ASILs, unreadable data, failing tests, conflicts, incomplete walks.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: The Jira project key, for example KAN. Leave empty to use the project of the work item the person is viewing.
+    - key: agent_firewall_log
+      name: Agent firewall log
+      function: firewall-fn
+      actionVerb: GET
+      description: The last 20 coding-agent requests Redline answered for a project, each with its ALLOW, BLOCK, REQUIRE_HUMAN_REVIEW or NOT_JUDGED decision, files, ASIL and reasons.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: The Jira project key, for example KAN. Leave empty to use the project of the work item the person is viewing.
+    - key: export_evidence
+      name: Export evidence package
+      function: export-fn
+      actionVerb: GET
+      description: A sealed JSON evidence package for one change, with SHA-256 digest, assessment, impact, decisions, sign-offs, approval, patch and audit chain. Verify offline with scripts/verify-evidence.mjs.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The change work item's key, for example BS-17. Leave empty to use the work item the person is viewing.
+    - key: verify_evidence
+      name: Verify evidence package
+      function: verify-fn
+      actionVerb: GET
+      description: Checks a Redline evidence package. Integrity (content matches digest), origin (Redline issued that digest) and the audit hash chain. Returns VERIFIED or NOT VERIFIED.
+      inputs:
+        evidence:
+          title: Evidence package
+          type: string
+          required: true
+          description: The evidence package JSON exactly as export_evidence returned it.
+
   rovo:skill:
     - key: safety-impact-investigation
       source:
@@ -362,6 +446,18 @@ modules:
           - get_safety_policy
 
   function:
+    - key: simulate-fn
+      handler: index.simulateChange
+    - key: explain-fn
+      handler: index.explainApproval
+    - key: metrics-fn
+      handler: index.safetyCaseMetrics
+    - key: firewall-fn
+      handler: index.agentFirewallLog
+    - key: export-fn
+      handler: index.exportEvidence
+    - key: verify-fn
+      handler: index.verifyEvidence
     - key: check-patch-fn
       handler: index.checkPatch
     - key: readiness-fn

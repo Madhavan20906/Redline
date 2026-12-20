@@ -10,6 +10,8 @@ import { decisionStorage, sampleDescription, sampleLabels } from './seed/content
 import type { ReviewState, SampleState, store as realStore } from './store';
 import type { Writer } from './atlassian';
 import { compare, describe, snapshot } from './engine/assessment';
+import { chain } from './engine/provenance';
+import { parseEdits, simulate, PanelSimulation } from './engine/simulate';
 import { DEFAULT_POLICY, mayHold, RoleMap, SAMPLE_POLICY, SafetyPolicy } from './engine/policy';
 import { ROLE_LABEL } from './engine/signoffs';
 import type { AuditEntry } from './store';
@@ -31,7 +33,8 @@ async function loadEvidence(d: Deps, policy: SafetyPolicy): Promise<LoadedSource
 }
 
 export interface Deps {
-  graph: GraphSource & { decisionsFailed?: string; projectNodes?(projectKey: string): Promise<SafetyNode[]> };
+  graph: GraphSource & { decisionsFailed?: string; projectNodes?(projectKey: string): Promise<SafetyNode[]>; projectChanges?(projectKey: string): Promise<SafetyNode[]> };
+  changelog?: (key: string) => Promise<{ at: string; author: string; field: string; from?: string; to?: string }[]>;   // Jira history, for "what changed since"
   store: typeof realStore;
   writer: Pick<Writer, 'groupsOf' | 'people' | 'pageByTitle' | 'setDescription' | 'sampleIssues' | 'comment' | 'addLabel' | 'createIssue' | 'issueType' | 'issueTypeId' | 'link' | 'remoteLink' | 'space' | 'createPage' | 'updatePage' | 'labelPage'>;
   me: { accountId: string; name: string };
@@ -110,7 +113,7 @@ async function checkSubmission(d: Deps, issueKey: string, p: PanelData, sub: Sub
 
 async function audit(d: Deps, issueKey: string, p: PanelData, sub: Submission, e: Pick<AuditEntry, 'action' | 'role' | 'detail'>) {
   const id = typeof sub.requestId === 'string' && /^[\w-]{8,64}$/.test(sub.requestId) ? sub.requestId : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-  await d.store.appendAudit(issueKey, { id, actor: d.me.accountId, name: d.me.name, assessment: p.assessment!.id, at: new Date().toISOString(), ...e });
+  await d.store.appendAudit(issueKey, chain(await d.store.audit(issueKey), { id, actor: d.me.accountId, name: d.me.name, assessment: p.assessment!.id, at: new Date().toISOString(), ...e }));
 }
 
 export async function sign(d: Deps, issueKey: string, role: unknown, sub: Submission = {}): Promise<PanelData> {
@@ -168,7 +171,7 @@ export async function approve(d: Deps, issueKey: string, sub: Submission = {}): 
   if (!requiredRoles(p).some((r) => mayHold(map, r, d.me.accountId, groups))) {
     throw new RedlineError('forbidden', 'Only someone mapped to one of the required sign-off roles can approve this change.');
   }
-  s.approval = { by: d.me.name, at: new Date().toISOString(), accountId: d.me.accountId, assessment: p.assessment!.id, ...(s.proposal ? { patch: s.proposal.hash } : {}) };
+  s.approval = { by: d.me.name, at: new Date().toISOString(), accountId: d.me.accountId, assessment: p.assessment!.id, snapshot: p.assessment, ...(s.proposal ? { patch: s.proposal.hash } : {}) };
   await d.store.saveReview(issueKey, s);
   await audit(d, issueKey, p, sub, { action: 'approve', ...(s.proposal ? { detail: `patch sha256:${s.proposal.hash}` } : {}) });
   const after = await buildPanel(d, issueKey, s);
@@ -200,6 +203,13 @@ async function publishReport(d: Deps, p: PanelData, s: ReviewState) {
 }
 
 /** The Redline review: report page → comment with mentions → impact-review label. Never signs or approves. */
+/** What-if from the panel: the engine's comparison without the two full results (the panel already has "before"). */
+export async function simulatePanel(d: Deps, issueKey: string, edits: unknown): Promise<PanelSimulation> {
+  const policy = await policyFor(d, issueKey.split('-')[0]);
+  const { before: _b, after, ...rest } = await simulate(d.graph, issueKey, parseEdits(edits), { matrix: policy.matrix });
+  return { ...rest, afterRelevance: after.relevance };
+}
+
 export async function sendReview(d: Deps, issueKey: string): Promise<PanelData> {
   const s = await d.store.review(issueKey);
   const p = await buildPanel(d, issueKey, s);

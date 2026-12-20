@@ -24,6 +24,17 @@ async function signAll(d: Deps, key: string) {
   d.me = { accountId: 'acc-lena', name: 'Lena Fischer' };
 }
 
+test('fingerprint covers removed lines: deleting a different line is a different patch', () => {
+  const removes = (line: string) => fingerprint(parseDiff(`diff --git a/src/charge/cutoff.c b/src/charge/cutoff.c
+--- a/src/charge/cutoff.c
++++ b/src/charge/cutoff.c
+@@ -5,2 +5,1 @@
+-${line}
+ #define CUTOFF_DEADLINE  100u   /* ms */
+`));
+  expect(removes('#define CUTOFF_MV 4200u').hash).not.toBe(removes('#define CUTOFF_GUARD 1u').hash);
+});
+
 test('fingerprint ignores hunk positions and context, not changed lines', () => {
   const a = fingerprint(parseDiff(diff('4250'))), moved = fingerprint(parseDiff(diff('4250', 40))), other = fingerprint(parseDiff(diff('4300')));
   expect(moved.hash).toBe(a.hash);
@@ -58,10 +69,10 @@ test('end to end: blocked, people sign the attached patch, only that exact diff 
   expect(approved.proposal?.files).toEqual(['src/charge/cutoff.c']);
   // 4. The exact diff (even at shifted lines) passes; 4.30 V does not.
   const ok = await checkPatch(d, { diff: diff('4250', 12), changeKey: 'CR-90' });
-  expect(ok).toMatch(/^Verdict: APPROVED_PATCH\./);
+  expect(ok).toMatch(/^Firewall: ALLOW\. Verdict: APPROVED_PATCH\./);
   expect(ok).toContain('Matches the patch Lena Fischer approved under CR-90');
   const bad = await checkPatch(d, { diff: diff('4300'), changeKey: 'cr-90' });
-  expect(bad).toMatch(/^Verdict: PATCH_MISMATCH\./);
+  expect(bad).toMatch(/^Firewall: BLOCK\. Verdict: PATCH_MISMATCH\./);
   expect(bad).toContain('Not approved: + #define CUTOFF_MV        4300u');
   expect(bad).toContain('Do not apply this diff.');
 });

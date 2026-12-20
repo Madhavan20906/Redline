@@ -8,6 +8,7 @@ import { requiredSignoffs, ROLE_LABEL } from '../engine/signoffs';
 import { buildPanel, policyFor } from '../service';
 import { fingerprint, mismatch, PatchFingerprint } from '../engine/binding';
 import type { Deps } from '../service';
+import type { FirewallEntry } from '../store';
 import { issueKeyOf } from './actions';
 import type { ActionPayload } from './actions';
 import { list } from '../report/text';
@@ -30,6 +31,7 @@ export interface PatchAssessment {
   baseRevision?: string;
   /** Present when changeKey was sent: is this diff the one people approved? */
   approval?: { changeKey: string; status: 'MATCH' | 'MISMATCH' | 'NOT_APPROVED' | 'NO_PATCH_BOUND'; by?: string; at?: string; patch?: string; why: string[] };
+  fingerprint: string;   // SHA-256 of the diff's changed lines (engine/binding)
   evidence?: { id: string; title: string; covers: string[]; labels: string[]; url?: string }[];   // read back from the Teamwork Graph
 }
 
@@ -95,7 +97,7 @@ export async function assessPatch(d: Deps, p: PatchPayload, now = new Date()): P
     decisions: decisions.map((x) => ({ ref: x.title.split(' ')[0], priority: x.priority, reason: x.reason, url: x.url })),
     history: history.map((x) => x.title.split(' ')[0]),
     signoffs: relevant ? requiredSignoffs(asil === null || asil === 'unknown' ? undefined : asil, policy.matrix).map((r) => ROLE_LABEL[r]) : [],
-    findings: [...new Set(findings)], map: mapInfo, baseRevision: base,
+    findings: [...new Set(findings)], map: mapInfo, baseRevision: base, fingerprint: fingerprint(files).hash,
     ...(approval ? { approval } : {}),
     ...(ev ? { evidence: ev.records.map((e) => ({ id: e.id, title: e.title, covers: e.covers, labels: e.labels, url: e.url })) } : {}),
   };
@@ -128,10 +130,20 @@ const NEXT: Record<Verdict, string> = {
   REQUIRES_REVIEW: 'Do not apply this change yet. Redline could not map all of it with confidence (see findings). Call open_change_request and ask a safety engineer to review the findings.',
 };
 
+/** Firewall decision for a coding agent. Only a diff people approved is ALLOW; "not judged" is not a pass. */
+export const FIREWALL: Record<Verdict, FirewallEntry['decision']> = {
+  APPROVED_PATCH: 'ALLOW', NOT_IN_SAFETY_CASE: 'NOT_JUDGED', CHANGE_REQUEST_REQUIRED: 'BLOCK', PATCH_MISMATCH: 'BLOCK', REQUIRES_REVIEW: 'REQUIRE_HUMAN_REVIEW',
+};
+
 export async function checkPatch(d: Deps, p: PatchPayload): Promise<string> {
   const a = await assessPatch(d, p);
+  const decision = FIREWALL[a.verdict];
+  const project = (a.approval?.changeKey ?? a.requirements[0])?.split('-')[0];
+  if (project) await d.store.appendFirewall(project, { at: new Date().toISOString(), tool: 'check_patch', decision, verdict: a.verdict, files: [...new Set(a.hunks.map((h) => h.file))],
+    requirements: a.requirements, asil: a.asil ?? undefined, changeKey: a.approval?.changeKey, patch: a.fingerprint, by: d.me.name,
+    reasons: [...(a.approval?.why ?? []), ...a.findings].slice(0, 5) });
   const lines = [
-    `Verdict: ${a.verdict}.${a.asil && a.asil !== 'unknown' ? ` Highest ASIL ${a.asil}.` : ''}`,
+    `Firewall: ${decision}. Verdict: ${a.verdict}.${a.asil && a.asil !== 'unknown' ? ` Highest ASIL ${a.asil}.` : ''}`,
     ...a.hunks.map((h) => `- ${h.file} ${h.hunk}${h.symbols.length ? ` [${h.symbols.join(', ')}]` : ''}: ${h.status}${h.precision ? ` (${h.precision}-level)` : ''}${h.requirements.length ? ` → ${h.requirements.join(', ')}` : ''}. ${h.why}`),
   ];
   if (a.goals.length) lines.push(`Reaches safety goal${a.goals.length > 1 ? 's' : ''} ${list(a.goals)}${a.hazards.length ? `, hazard${a.hazards.length > 1 ? 's' : ''} ${list(a.hazards)}` : ''}.`);
