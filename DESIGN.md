@@ -53,8 +53,8 @@ State changes ease out over 150–250 ms. The two authored moments:
 | Trace graph | `TraceGraph.tsx` | Horizontal ≥ 600 px, top-down below; focus card; `ghost` mode draws a simulation's before → after |
 | Gauge / slider | `Gauge.tsx` | Read-only value is a tick; the draggable value is a round thumb on a native range input |
 | What if | `WhatIf.tsx` | Debounced call to the `simulate` resolver; stale answers dropped; result names the edits it answers |
-| Sign-off cards | `App.tsx` | One per role; bound assessment shown; voided count as a warning |
-| Patch | `App.tsx` | Binding line, per-file blocks tagged with requirements (file-level), changed token highlighted |
+| Sign-off cards | `App.tsx` | One per role; bound assessment shown; voided sign-offs as a warning naming role, person and time |
+| Patch | `App.tsx` | Binding line, firewall answers for this diff (server-filtered by change key or diff hash), per-file blocks tagged with requirements (file-level), changed token highlighted |
 | Runner | `Runner.tsx` | Preset, large firewall verdict, terminal pane with the exact MCP response |
 
 ## Honesty rules the UI keeps
