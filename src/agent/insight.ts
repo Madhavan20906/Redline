@@ -96,7 +96,7 @@ export async function firewallLog(d: Deps, p: ActionPayload): Promise<string> {
   const log = (await d.store.firewall(project)).slice(-20).reverse();
   if (!log.length) return `No coding-agent requests recorded for ${project} yet.`;
   return [`Last ${log.length} coding-agent requests for ${project} (newest first):`,
-    ...log.map((e) => `- ${e.at.slice(0, 16).replace('T', ' ')} ${e.decision} (${e.verdict}) ${e.tool} on ${e.files.join(', ') || 'no files'}${e.asil ? `, ASIL ${e.asil}` : ''}${e.changeKey ? `, under ${e.changeKey}` : ''}${e.reasons[0] ? `: ${e.reasons[0]}` : ''}`)].join('\n');
+    ...log.map((e) => `- ${e.at.slice(0, 16).replace('T', ' ')} ${e.decision} (${e.verdict}) ${e.tool} on ${e.files.join(', ') || 'no files'}${e.asil ? `, ASIL ${e.asil}` : ''}${e.changeKey ? `, under ${e.changeKey}` : ''}${e.via ? ' [run from Redline settings]' : ''}${e.reasons[0] ? `: ${e.reasons[0]}` : ''}`)].join('\n');
 }
 
 // ---- Sealed evidence package ----

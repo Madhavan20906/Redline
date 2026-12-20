@@ -33,6 +33,7 @@ async function loadEvidence(d: Deps, policy: SafetyPolicy): Promise<LoadedSource
 }
 
 export interface Deps {
+  via?: 'runner';   // set when an admin runs an agent tool from Redline settings
   graph: GraphSource & { decisionsFailed?: string; projectNodes?(projectKey: string): Promise<SafetyNode[]>; projectChanges?(projectKey: string): Promise<SafetyNode[]> };
   changelog?: (key: string) => Promise<{ at: string; author: string; field: string; from?: string; to?: string }[]>;   // Jira history, for "what changed since"
   store: typeof realStore;

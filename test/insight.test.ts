@@ -76,6 +76,10 @@ test('firewall log records every agent request with its decision', async () => {
   await act.checkChange(d, { filePath: 'docs/readme.md' });       // not in the case: nothing to scope it to
   const log = await ins.firewallLog(d, { projectKey: 'SW' });
   expect(log).toMatch(/BLOCK \(safety-relevant\) check_change on src\/charge\/cutoff\.c, ASIL C/);
+  // An admin trying the tool from Redline settings is labelled, and never counts as a connected agent.
+  await act.checkChange({ ...d, via: 'runner' }, { filePath: 'src/charge/cutoff.c' });
+  expect(await ins.firewallLog(d, { projectKey: 'SW' })).toMatch(/\[run from Redline settings\]/);
+  expect((await d.store.firewall('SW')).filter((e) => !e.via)).toHaveLength(1);
 });
 
 test('evidence export is sealed, verifiable offline by an independent script, and tampering is caught', async () => {

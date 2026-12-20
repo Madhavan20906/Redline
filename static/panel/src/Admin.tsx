@@ -103,6 +103,8 @@ export function Admin() {
                 {data.projects.map((p) => <option key={p.key} value={p.key}>{p.key}: {p.name}</option>)}
               </select>
             </label>
+            {api && data.projectKey && <Runner run={api.run} open={api.open} projectKey={data.projectKey}
+              issueKey={data.setup?.sampleProject === data.projectKey && data.setup.sampleChange ? data.setup.sampleChange : `${data.projectKey}-1`} />}
             <p className="meta">{data.map ? `Version ${data.map.version}, set by ${data.map.by} on ${new Date(data.map.at).toLocaleString('en-GB')}.` : 'Not configured: nobody can sign in this project yet.'}</p>
             {ROLES.map((r) => (
               <fieldset key={r.role} className="role-set">
@@ -124,8 +126,6 @@ export function Admin() {
               {!complete && <span className="meta">Pick at least one group for every role.</span>}
               {saved && <span className="ok"><Check size={16} />{saved}</span>}
             </div>
-            {api && data.projectKey && <Runner run={api.run} open={api.open} projectKey={data.projectKey}
-              issueKey={data.setup?.sampleProject === data.projectKey && data.setup.sampleChange ? data.setup.sampleChange : `${data.projectKey}-1`} />}
             <fieldset className="role-set">
               <legend>Sample project</legend>
               <p className="meta">If the invented sample was loaded by an older Redline, this adds the decision record tables, the superseded D-0 page and the proposed values on the sample change requests. It changes only the sample's own items.</p>

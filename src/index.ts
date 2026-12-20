@@ -101,7 +101,7 @@ adminAction('adminRun', async (d, p) => {
   const tool = String(p.tool ?? '');
   if (!RUNNABLE[tool]) throw new RedlineError('bad-input', `Unknown tool ${tool}.`);
   const started = Date.now();
-  const text = await RUNNABLE[tool](await deps(), (p.input ?? {}) as Record<string, unknown>);
+  const text = await RUNNABLE[tool]({ ...(await deps()), via: 'runner' }, (p.input ?? {}) as Record<string, unknown>);
   return { tool, text, ms: Date.now() - started };
 });
 adminAction('adminUpgradeSample', async (d) => {

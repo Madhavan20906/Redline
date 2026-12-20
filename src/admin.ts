@@ -49,7 +49,7 @@ async function setupState(d: AdminDeps, key: string) {
   const s = d.store as Partial<typeof realStore>;
   const [map, sample, agent, connections] = await Promise.all([d.store.roles(key), s.sample?.(), s.firewall?.(key), s.connections?.()]);
   return { roles: !!map || sample?.projectKey === key, rolesFromSample: !map && sample?.projectKey === key, sample: !!sample, sampleProject: sample?.projectKey, sampleChange: sample?.changeKey,
-    agentRequests: agent?.length ?? 0, lastAgentRequest: agent?.at(-1)?.at, connector: (connections ?? 0) > 0 };
+    agentRequests: agent?.filter((e) => !e.via).length ?? 0, lastAgentRequest: agent?.filter((e) => !e.via).at(-1)?.at, connector: (connections ?? 0) > 0 };
 }
 
 /** Strict: exactly the three roles, group names only (≤ 20 per role), at least one group per role. */

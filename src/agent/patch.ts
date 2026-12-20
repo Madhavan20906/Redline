@@ -141,7 +141,7 @@ export async function checkPatch(d: Deps, p: PatchPayload): Promise<string> {
   const project = (a.approval?.changeKey ?? a.requirements[0])?.split('-')[0];
   if (project) await d.store.appendFirewall(project, { at: new Date().toISOString(), tool: 'check_patch', decision, verdict: a.verdict, files: [...new Set(a.hunks.map((h) => h.file))],
     requirements: a.requirements, asil: a.asil ?? undefined, changeKey: a.approval?.changeKey, patch: a.fingerprint, by: d.me.name,
-    reasons: [...(a.approval?.why ?? []), ...a.findings].slice(0, 5) });
+    reasons: [...(a.approval?.why ?? []), ...a.findings].slice(0, 5), ...(d.via ? { via: d.via } : {}) });
   const lines = [
     `Firewall: ${decision}. Verdict: ${a.verdict}.${a.asil && a.asil !== 'unknown' ? ` Highest ASIL ${a.asil}.` : ''}`,
     ...a.hunks.map((h) => `- ${h.file} ${h.hunk}${h.symbols.length ? ` [${h.symbols.join(', ')}]` : ''}: ${h.status}${h.precision ? ` (${h.precision}-level)` : ''}${h.requirements.length ? ` → ${h.requirements.join(', ')}` : ''}. ${h.why}`),

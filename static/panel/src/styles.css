@@ -324,3 +324,4 @@ blockquote::before { content: open-quote; } blockquote::after { content: close-q
 .keylink-del { color: var(--ds-text-subtle, #44546f); text-decoration: line-through; }
 .whatif textarea { width: 100%; box-sizing: border-box; font: 13px var(--ds-font-family-code, ui-monospace, monospace); }
 .whatif .btn { margin-top: 6px; }
+.whatif .field { display: block; }

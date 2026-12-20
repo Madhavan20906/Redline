@@ -10,7 +10,7 @@ import type { PatchFingerprint } from './engine/binding';
 /** Append-only record of every sign-off, verdict and approval on a work item. */
 export interface AuditEntry { id: string; action: 'sign' | 'verdict' | 'approve'; actor: string; name: string; role?: Role; detail?: string; assessment: string; at: string; prev?: string; hash?: string }   // prev/hash: SHA-256 chain (engine/provenance)
 /** One coding-agent request the firewall answered (check_patch / check_change), with the evidence it used. */
-export interface FirewallEntry { at: string; tool: string; decision: 'ALLOW' | 'BLOCK' | 'REQUIRE_HUMAN_REVIEW' | 'NOT_JUDGED'; verdict: string; files: string[]; requirements: string[]; asil?: string; changeKey?: string; patch?: string; by: string; reasons: string[] }
+export interface FirewallEntry { at: string; tool: string; decision: 'ALLOW' | 'BLOCK' | 'REQUIRE_HUMAN_REVIEW' | 'NOT_JUDGED'; verdict: string; files: string[]; requirements: string[]; asil?: string; changeKey?: string; patch?: string; by: string; reasons: string[]; via?: 'runner' }   // via runner: run by an admin from Redline settings, not an agent
 export interface ExportEntry { digest: string; at: string; by: string; assessment: string }
 
 export interface ReviewState {

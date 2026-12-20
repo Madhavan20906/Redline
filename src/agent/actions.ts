@@ -128,7 +128,7 @@ export async function checkChange(d: Deps, p: ActionPayload): Promise<string> {
   const decision = r.relevance === 'not-in-safety-case' ? 'NOT_JUDGED' : 'BLOCK';
   const project = r.start[0]?.key.split('-')[0];
   if (project) await d.store.appendFirewall(project, { at: new Date().toISOString(), tool: 'check_change', decision, verdict: r.relevance, files: [path],
-    requirements: r.start.map((n) => n.key), asil: r.highestAsil, by: d.me.name, reasons: [advice(panel, path)] });
+    requirements: r.start.map((n) => n.key), asil: r.highestAsil, by: d.me.name, reasons: [advice(panel, path)], ...(d.via ? { via: d.via } : {}) });
   return [`Firewall: ${decision}. File ${path}.${desc ? ` Proposed change: ${desc}` : ''}`, plainText(panel), advice(panel, path)].join('\n');
 }
 
