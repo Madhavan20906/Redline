@@ -181,7 +181,7 @@ the live-verified table. End on the architecture diagram for 2 s.
 
 ## Narration only (read aloud)
 
-About 640 words, about 4:30 at a calm pace. Numbers match the segments above.
+About 530 words: roughly 3:50 of speech, plus the pauses on each verdict, for about 4:30 in total. Numbers match the segments above.
 
 1. In a car's battery system, one changed number can decide whether a cell overheats. Under ISO 26262, every
    safety change needs an impact analysis first: which safety goals it touches, which hazards, which tests, which
