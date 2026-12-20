@@ -77,7 +77,7 @@ as "not in the safety case".
   anything; Rovo and agents read the result out.
 - **Redline Reviewer** speaks A2A 1.0 to a Cloudflare Worker that verifies the Forge invocation token and runs the
   same engine over Jira REST. No LLM, nothing stored.
-- **Verification, not just tests:** 265 Jest tests (95.6% statements); an independent oracle that agrees on 450 of
+- **Verification, not just tests:** 300 Jest tests (95.6% statements); an independent oracle that agrees on 450 of
   450 generated reviews up to 1,500 items; 12 invariants checked on 40 adversarial graphs (cycles, dangling
   links, unrated goals, contradictory data), including that the simulator equals editing an independent copy of
   the graph; and a mutation harness that injects 24 bugs into the safety logic, all caught. GitHub Actions runs the

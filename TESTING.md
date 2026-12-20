@@ -128,7 +128,7 @@ key returns `APPROVED_PATCH` for that exact diff and `PATCH_MISMATCH` for any ot
 ## Run the checks yourself
 
 ```sh
-npm ci && npm test                         # 265 tests
+npm ci && npm test                         # 300 tests
 npm run evidence                           # oracle + invariants → docs/EVIDENCE.md
 node scripts/mutate.mjs                    # 24 injected bugs, all caught → docs/MUTATION.md
 node scripts/verify-evidence.mjs pkg.json  # offline check of an exported package (exit 0 intact, 1 altered)

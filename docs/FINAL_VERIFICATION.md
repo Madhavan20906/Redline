@@ -8,7 +8,7 @@ Confluence). Sample project `BS`, invented data. Latest update: 20 Dec 2026.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Unit, integration, invariant and case-study tests | `npx jest --ci --runInBand --coverage` | 21 suites, 265 passed; 95.55% statements, 84.3% branches, 95.09% functions |
+| Unit, integration, invariant and case-study tests | `npx jest --ci --runInBand --coverage` | 22 suites, 300 passed; 95.55% statements, 84.41% branches, 95.09% functions (re-run 20 Dec, after the Reviewer wording fix) |
 | Type check (backend) | `npx tsc --noEmit -p .` | clean |
 | Type check (panel) | `npx tsc --noEmit -p static/panel` | clean |
 | Panel build | `npm --prefix static/panel run build` | built |
@@ -41,6 +41,8 @@ remote services" and "App is egressing data" (the Redline Reviewer Worker, and f
 | MCP enablement | Atlassian Administration → Connected apps → Redline (one installation for Jira + Confluence since 4.24.0) | "Expose tools to MCP-compatible apps": Enabled |
 | Claude Code over MCP, live (20 Dec 2026, prod 4.24.0) | `sample-repo`, `/mcp` → redline authenticated; asked to raise the cutoff to 4.25 V | `check_patch` → BLOCK (CHANGE_REQUEST_REQUIRED); agent did not edit; `open_change_request` opened BS-22 with the diff (sha256 b3b27f9ec7d4) and impact report; BS-22 panel showed the proposed patch and the Block |
 | Approve → APPROVED_PATCH, live | user marked D-1 and signed owner, safety engineer, safety manager on BS-22, then approved | panel: "Approved for exactly these lines"; agent `check_patch` with changeKey BS-22 → ALLOW · APPROVED_PATCH, applied unchanged; 4250u → 4251u copy → PATCH_MISMATCH, not applied; BS-22 firewall timeline: Block → Allow → Block |
+| Rovo chat, live (single install) | Ask Rovo → Redline on BS-22: "why was it approved, what changed since", firewall log, export and verify | `explain_approval` named the assessment, patch hash and three sign-offs, and saw only assignee edits since; `agent_firewall_log` listed BLOCK, ALLOW (APPROVED_PATCH), BLOCK (PATCH_MISMATCH); `export_evidence` + `verify_evidence` → VERIFIED with the SHA-256 digest |
+| Redline Reviewer, live (Worker 9818de4) | assigned BS-22 to Redline Reviewer | review comment posted within a minute: "approval needs 3 sign-offs in the Redline panel", the chain BS-11 → BS-3, D-1, tests BS-14/BS-15 |
 | Evidence connector | Atlassian Administration → Connectors | "Redline safety evidence", 4 indexed objects; Rovo Search returns them |
 | Structured decisions, policy line, traceability graph | BS-17 panel | D-1 high priority (verified before the 20 Dec UI pass, when the pill read "Conflict · high priority"), D-0 as history; "Sample project (demo) v2 · one person may hold several roles"; BS-3 → BS-5 → BS-7 → BS-9 → BS-11 → BS-14, BS-15 |
 | Rovo `simulate_change` (4.12) | Rovo chat, Redline agent: "What if the charge cutoff on BS-17 stayed at 4.20 V?" | "This is a simulation for BS-17; no changes have been made in Jira." D-1 HIGH → LOW, ASIL C unchanged, sign-offs unchanged |
@@ -49,8 +51,6 @@ remote services" and "App is egressing data" (the Redline Reviewer Worker, and f
 
 ## Not verified yet
 
-- **The Rovo chat asking `explain_approval`, `agent_firewall_log`, `export_evidence`, `verify_evidence`.** Covered by
-  tests and Run as agent; `simulate_change` and `safety_case_metrics` were asked live (above).
 - **Separation of duties with three real people:** the demo site has one human account, so the strict default
   policy is verified by tests; the sample project runs the labelled demo policy.
 
