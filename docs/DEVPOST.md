@@ -8,7 +8,7 @@ brackets has been measured or written for you.
 | Project name | [Name](#name) |
 | Elevator pitch (200 characters max) | [Tagline](#tagline-short-description) |
 | Category and bonus prizes | [Category and bonuses](#category-and-bonuses) |
-| About the project (Markdown) | Everything from [Pitch](#pitch-3-sentences-top-of-the-page) through [Limitations](#limitations-keep-this-section-judges-value-honesty) |
+| About the project (Markdown) | The whole of [DEVPOST_STORY.md](DEVPOST_STORY.md), pasted as is |
 | Bonus prize write-ups | [Bonus prize write-ups](#bonus-prize-write-ups) |
 | Built with | [Built with](#built-with) |
 | Try it out links | Repository and install link from [Links](#links) |
@@ -253,7 +253,7 @@ mistaken for verification of it. Evidence is informational: it never moves the g
 
 ## Built with
 
-atlassian-forge, rovo, mcp, a2a, teamwork-graph, cloudflare-workers, jira, confluence, typescript, react, node.js, jest, github-actions
+atlassian-forge, jira, confluence, rovo, rovo-agents, model-context-protocol, teamwork-graph, a2a-protocol, claude-code, typescript, node.js, react, vite, atlassian-design-tokens, forge-custom-ui, forge-kvs, forge-bridge, jira-rest-api, confluence-rest-api, cloudflare-workers, wrangler, json-rpc, jest, github-actions, junit-xml
 
 ## Gallery
 
