@@ -146,12 +146,12 @@ function Loaded({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
 function Loading() {
   return (
     <div className="loading" aria-busy="true">
+      <p className="muted" role="status">Walking the safety graph…</p>
       <div className="sk-row"><span className="sk" style={{ width: 64, height: 24 }} /><span className="sk" style={{ width: 96, height: 24 }} /></div>
       <span className="sk" style={{ width: '90%', height: 20 }} />
       <span className="sk" style={{ width: '60%', height: 20 }} />
       <div className="sk-meter">{[0, 1, 2, 3].map((i) => <span key={i} className="sk" style={{ height: 40 }} />)}</div>
       {[0, 1, 2].map((i) => <span key={i} className="sk" style={{ height: 44 }} />)}
-      <p className="muted" role="status">Walking the safety graph…</p>
     </div>
   );
 }
@@ -223,8 +223,9 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
   const tone: 'blocked' | 'ready' | 'approved' | 'unknown' = approved ? 'approved' : ready ? 'ready' : unknown ? 'unknown' : 'blocked';
 
   const goals = r.goals.map((x) => x.key);
+  const confirmed = r.decisions.filter((x) => d.verdicts[x.id]?.verdict === 'conflict').map((x) => decisionRef(x.title));
   const headline = approved ? `Approved by ${d.approval!.by}, ${when(d.approval!.at)}.`
-    : ready ? 'Every required role has signed off. You can approve this change.'
+    : ready ? `Every required role has signed off${confirmed.length ? `, with ${list(confirmed)} accepted as ${confirmed.length === 1 ? 'a conflict' : 'conflicts'}` : ''}. You can approve this change.`
       : unknown ? `${list(noGoal.map((x) => x.key!))} ${noGoal.length === 1 ? 'has' : 'have'} no path to any safety goal.`
         : `This change reaches safety goal${goals.length === 1 ? '' : 's'} ${list(goals)}${r.decisions.length ? ` and may conflict with ${r.decisions.length === 1 ? 'a past decision' : `${r.decisions.length} past decisions`}` : ''}.`;
 

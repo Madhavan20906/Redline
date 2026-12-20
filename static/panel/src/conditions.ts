@@ -3,7 +3,12 @@
 import type { PanelData } from '../../../src/panel/view';
 import { requiredRoles } from '../../../src/panel/view';
 
-export interface Condition { id: 'signoffs' | 'decisions' | 'evidence' | 'trace'; label: string; value: string; met: boolean; target: string }
+/** pending: waiting on people. bad: the evidence or the data is broken. warn: met, but with something a reader must notice. */
+export type SegState = 'met' | 'warn' | 'pending' | 'bad';
+export interface Condition {
+  id: 'signoffs' | 'decisions' | 'evidence' | 'trace'; label: string; value: string; met: boolean; state: SegState; target: string;
+  ticks?: { done: number; total: number };   // people-paced conditions fill one tick per signature or verdict
+}
 
 export function conditions(d: PanelData): Condition[] {
   const r = d.result;
@@ -14,16 +19,22 @@ export function conditions(d: PanelData): Condition[] {
   const failed = r.reverify.filter((t) => ev[t.key]?.state === 'FAILED').length;
   const unread = r.reverify.filter((t) => ev[t.key]?.state === 'UNAVAILABLE').length;
   const badEv = failed + unread;
+  const conflicts = r.decisions.filter((x) => d.verdicts[x.id]?.verdict === 'conflict').length;
   const badTrace = new Set(r.gaps.filter((g) => g.type === 'unverified' || g.type === 'unresolved' || g.type === 'structure').map((g) => g.key)).size;
+  const signMet = d.roleMap !== null && signed === roles.length;
+  const decMet = d.decisionsReadable && reviewed === r.decisions.length;
   return [
-    { id: 'signoffs', label: 'Sign-offs', target: 'sec-signoffs',
-      value: d.roleMap === null ? 'no roles mapped' : `${signed} of ${roles.length}`, met: d.roleMap !== null && signed === roles.length },
-    { id: 'decisions', label: 'Decisions', target: 'sec-decisions',
-      value: !d.decisionsReadable ? 'unreadable' : r.decisions.length ? `${reviewed} of ${r.decisions.length} marked` : 'none linked',
-      met: d.decisionsReadable && reviewed === r.decisions.length },
-    { id: 'evidence', label: 'Test evidence', target: 'sec-tests',
-      value: badEv ? [failed && `${failed} failed`, unread && `${unread} unreadable`].filter(Boolean).join(', ') : r.reverify.length ? 'no failures' : 'no tests below', met: badEv === 0 },
-    { id: 'trace', label: 'Traceability', target: 'sec-gaps',
-      value: badTrace ? `${badTrace} item${badTrace === 1 ? '' : 's'} to fix` : 'complete', met: badTrace === 0 },
+    { id: 'signoffs', label: 'Sign-offs', target: 'sec-signoffs', met: signMet,
+      state: signMet ? 'met' : d.roleMap === null ? 'bad' : 'pending', ticks: d.roleMap === null ? undefined : { done: signed, total: roles.length },
+      value: d.roleMap === null ? 'no roles mapped' : `${signed} of ${roles.length}` },
+    { id: 'decisions', label: 'Decisions', target: 'sec-decisions', met: decMet,
+      state: !d.decisionsReadable ? 'bad' : !decMet ? 'pending' : conflicts ? 'warn' : 'met',
+      ticks: d.decisionsReadable && r.decisions.length ? { done: reviewed, total: r.decisions.length } : undefined,
+      value: !d.decisionsReadable ? 'unreadable' : !r.decisions.length ? 'none linked' : !decMet ? `${reviewed} of ${r.decisions.length} marked`
+        : conflicts ? `${conflicts} conflict${conflicts === 1 ? '' : 's'} confirmed` : 'no conflicts' },
+    { id: 'evidence', label: 'Test evidence', target: 'sec-tests', met: badEv === 0, state: badEv ? 'bad' : 'met',
+      value: badEv ? [failed && `${failed} failed`, unread && `${unread} unreadable`].filter(Boolean).join(', ') : r.reverify.length ? 'no failures' : 'no tests below' },
+    { id: 'trace', label: 'Traceability', target: 'sec-gaps', met: badTrace === 0, state: badTrace ? 'bad' : 'met',
+      value: badTrace ? `${badTrace} item${badTrace === 1 ? '' : 's'} to fix` : 'complete' },
   ];
 }

@@ -33,19 +33,25 @@ export function VerdictStrip({ d, g, tone, badge, headline, meta, children }: {
       <h2 id="headline" className="headline">{headline}</h2>
       {children}
       <div className="meter">
-        <ol className="meter-segs" aria-label={`Approval gate: ${met} of ${cs.length} conditions met`}>
+        <div className="meter-track" aria-hidden="true">
+          {cs.map((c) => (
+            <span key={c.id} className={`seg-bar seg-${c.state}`}>
+              {c.ticks && c.ticks.total > 1 && Array.from({ length: c.ticks.total }, (_, i) => <span key={i} className={i < c.ticks!.done ? 'tick tick-on' : 'tick'} />)}
+            </span>
+          ))}
+          <span className={`meter-line${open ? ' meter-line-open' : ''}`}><Lock size={16} open={open} /></span>
+        </div>
+        <ol className="meter-legend" aria-label={`Approval gate: ${met} of ${cs.length} conditions met`}>
           {cs.map((c) => (
             <li key={c.id}>
-              <button type="button" className={`seg${c.met ? ' seg-met' : ''}`} onClick={() => jumpTo(c.target)}
+              <button type="button" className={`seg seg-${c.state}`} onClick={() => jumpTo(c.target)}
                 aria-label={`${c.label}: ${c.value}${c.met ? ', met' : ', not met'}. Go to ${c.label.toLowerCase()}.`}>
-                <span className="seg-bar" aria-hidden="true" />
                 <span className="seg-label">{c.label}</span>
                 <span className="seg-value">{c.value}</span>
               </button>
             </li>
           ))}
         </ol>
-        <span className={`meter-line${open ? ' meter-line-open' : ''}`} aria-hidden="true"><Lock size={16} open={open} /></span>
       </div>
       <p className="meta">{meta}</p>
     </section>
