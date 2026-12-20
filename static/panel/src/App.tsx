@@ -271,7 +271,7 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
         </div>
       )}
 
-      <Section title="Affected" aside={settled ? undefined : 'hazard down to code'} open={!settled}
+      <Section title="Affected" open={!settled}
         summary={settled ? tree.map((t) => t.node.key).join(' · ') : undefined}>
         {tree.length > 0 && <TraceGraph r={r} onOpen={open} />}
         {tree.length === 0 ? <p className="muted">Nothing above or below the changed items.</p> : (
@@ -302,7 +302,7 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
               <div className="decision-head">
                 <span className="mono-sm">{decisionRef(x.title)}{x.date && ` · ${monthYear.format(new Date(x.date))}`}</span>
                 {v ? <Pill tone={v.verdict === 'conflict' ? 'warning' : 'neutral'}>{v.verdict === 'conflict' ? 'Conflict confirmed' : 'Not a conflict'}</Pill>
-                  : <Pill tone={x.priority === 'high' ? 'danger' : x.priority === 'medium' ? 'warning' : 'neutral'}>{PRIORITY[x.priority ?? 'low']}</Pill>}
+                  : <Pill tone={x.priority === 'low' || !x.priority ? 'neutral' : 'warning'}>{PRIORITY[x.priority ?? 'low']}</Pill>}
               </div>
               <p className="decision-title">{x.title.replace(/^\S+\s/, '')}</p>
               {x.excerpt && <blockquote>{x.excerpt}</blockquote>}
@@ -430,7 +430,7 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
       </Section>
 
       {r.relevance !== 'not-in-safety-case' && (
-        <Section title="What if" open={false} aside="simulate before you change it">
+        <Section title="What if" open={false}>
           <WhatIf r={r} simulate={simulate} open={open} />
         </Section>
       )}

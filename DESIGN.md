@@ -21,7 +21,8 @@ Red is reserved for the line a change must not cross. Each of these is a red lin
   What if the same gauge becomes a slider.
 - Broken evidence or data (a failed or unreadable test, a schema error) crosses the line, so its meter segment is red.
 
-Waiting on people is never red. It shows as an outlined segment, filled one tick per signature or verdict. A
+Nothing else is red: the ASIL is a neutral lozenge (D the bold one), the verdict word is plain text, the changed
+item is marked with the selection blue, and priorities and ASIL rises are amber. Waiting on people is never red. It shows as an outlined segment, filled one tick per signature or verdict. A
 confirmed conflict is amber.
 
 ## Tokens in use
