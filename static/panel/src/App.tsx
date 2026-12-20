@@ -62,6 +62,10 @@ function Section({ id, title, count, aside, summary, open = true, children }: {
   );
 }
 
+/** With the graph on screen the list is the text fallback, folded; alone, it is the view. */
+const Tree = ({ graphShown, children }: { graphShown: boolean; children: React.ReactNode }) => graphShown
+  ? <details className="tree-fold"><summary>List view, with summaries and code files</summary>{children}</details> : <>{children}</>;
+
 // ---------- the app ----------
 type Busy = null | string;
 
@@ -267,6 +271,7 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
         summary={settled ? tree.map((t) => t.node.key).join(' · ') : undefined}>
         {tree.length > 0 && <TraceGraph r={r} onOpen={open} />}
         {tree.length === 0 ? <p className="muted">Nothing above or below the changed items.</p> : (
+          <Tree graphShown={tree.length > 1}>
           <ul className="tree">
             {tree.map(({ node, depth, changed }) => (
               <li key={node.key} className={changed ? 'tree-row changed' : 'tree-row'} style={{ '--depth': depth } as React.CSSProperties}>
@@ -280,6 +285,7 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
               </li>
             ))}
           </ul>
+          </Tree>
         )}
       </Section>
 

@@ -16,7 +16,7 @@ const KIND: Record<string, string> = { hazard: 'Hazard', goal: 'Safety goal', fs
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 interface GNode { id: string; col: Col; node: SafetyNode; changed: boolean; gap?: string; hop: number }
-const W = 104, H = 40, GX = 14, GY = 10, TOP = 22, ROW = 20 + H + 20;   // ROW: label + node + gap in the top-down layout
+const W = 104, H = 40, GX = 14, GY = 10, TOP = 22, ROW = H + 20, GUTTER = 96;   // top-down: level label in a left gutter, beside its row
 const REPLAY_MS = 1200;
 
 /** Width of the element, so the layout can turn top-down in a narrow Jira column. */
@@ -71,15 +71,13 @@ export function TraceGraph({ r, onOpen }: { r: ImpactResult; onOpen: (key: strin
     if (!vertical) {
       byCol.forEach((ns, i) => ns.forEach((n, row) => pos.set(n.id, { x: i * (W + GX), y: TOP + row * (H + GY) })));
       const rows = Math.max(1, ...byCol.map((ns) => ns.length));
-      return { pos, width: g.cols.length * (W + GX) - GX, height: TOP + rows * (H + GY) - GY, labels: g.cols.map((c, i) => ({ ...c, x: i * (W + GX), y: 0 })) };
+      return { pos, nw: W, width: g.cols.length * (W + GX) - GX, height: TOP + rows * (H + GY) - GY, labels: g.cols.map((c, i) => ({ ...c, x: i * (W + GX), y: 0 })) };
     }
-    const widest = Math.max(1, ...byCol.map((ns) => ns.length));
-    const cw = Math.max(width - 4, widest * (W + GX) - GX);   // 4: the scroller's padding
-    byCol.forEach((ns, i) => {
-      const x0 = (cw - (ns.length * (W + GX) - GX)) / 2;
-      ns.forEach((n, j) => pos.set(n.id, { x: x0 + j * (W + GX), y: i * ROW + 20 }));
-    });
-    return { pos, width: cw, height: g.cols.length * ROW - 20, labels: g.cols.map((c, i) => ({ ...c, x: 0, y: i * ROW })) };
+    const avail = width - 4 - GUTTER;               // 4: the scroller's padding
+    const nw = Math.min(240, Math.max(W, Math.floor((avail - (Math.max(1, ...byCol.map((ns) => ns.length)) - 1) * GX) / Math.max(1, ...byCol.map((ns) => ns.length)))));
+    byCol.forEach((ns, i) => ns.forEach((n, j) => pos.set(n.id, { x: GUTTER + j * (nw + GX), y: i * ROW })));
+    const cw = Math.max(width - 4, GUTTER + Math.max(1, ...byCol.map((ns) => ns.length)) * (nw + GX) - GX);
+    return { pos, nw, width: cw, height: g.cols.length * ROW - 20, labels: g.cols.map((c, i) => ({ ...c, x: 0, y: i * ROW + (H - 16) / 2 })) };
   }, [g, vertical, width]);
 
   const near = useMemo(() => {
@@ -106,10 +104,12 @@ export function TraceGraph({ r, onOpen }: { r: ImpactResult; onOpen: (key: strin
   const selected = g.nodes.find((n) => n.id === sel);
   const step = REPLAY_MS / g.steps;
   const hopOf = new Map(g.nodes.map((n) => [n.id, n.hop]));
-  const edgePath = (p: { x: number; y: number }, q: { x: number; y: number }) => {
-    if (vertical) { const x1 = p.x + W / 2, y1 = p.y + H, x2 = q.x + W / 2, y2 = q.y, my = (y1 + y2) / 2; return `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`; }
-    const x1 = p.x + W, y1 = p.y + H / 2, x2 = q.x, y2 = q.y + H / 2, mx = (x1 + x2) / 2;
-    return `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
+  const NW = layout.nw;
+  /** Upper p to lower q, reversed when the walk reached q first, so the replay draws each link from the side it came from. */
+  const edgePath = (p: { x: number; y: number }, q: { x: number; y: number }, reverse: boolean) => {
+    const [x1, y1, x2, y2] = vertical ? [p.x + NW / 2, p.y + H, q.x + NW / 2, q.y] : [p.x + W, p.y + H / 2, q.x, q.y + H / 2];
+    const [c1, c2] = vertical ? [`${x1},${(y1 + y2) / 2}`, `${x2},${(y1 + y2) / 2}`] : [`${(x1 + x2) / 2},${y1}`, `${(x1 + x2) / 2},${y2}`];
+    return reverse ? `M${x2},${y2} C${c2} ${c1} ${x1},${y1}` : `M${x1},${y1} C${c1} ${c2} ${x2},${y2}`;
   };
 
   return (
@@ -132,7 +132,7 @@ export function TraceGraph({ r, onOpen }: { r: ImpactResult; onOpen: (key: strin
                 if (!p || !q) return null;
                 const on = !near || (near.has(a) && near.has(b));
                 const from = Math.min(hopOf.get(a)!, hopOf.get(b)!);
-                return <path key={`${a}>${b}`} d={edgePath(p, q)} pathLength={1} style={{ '--d': `${from * step}ms`, '--s': `${step}ms` } as React.CSSProperties}
+                return <path key={`${a}>${b}`} d={edgePath(p, q, hopOf.get(b)! < hopOf.get(a)!)} pathLength={1} style={{ '--d': `${from * step}ms`, '--s': `${step}ms` } as React.CSSProperties}
                   className={`tg-edge${g.up.has(a) && g.up.has(b) ? ' tg-path' : ''}${on ? '' : ' tg-dim'}`} />;
               })}
             </svg>
@@ -140,7 +140,7 @@ export function TraceGraph({ r, onOpen }: { r: ImpactResult; onOpen: (key: strin
               const p = layout.pos.get(n.id)!;
               const cls = ['tg-node', n.changed && 'tg-changed', n.gap && 'tg-gap', near && !near.has(n.id) && 'tg-dim', sel === n.id && 'tg-sel'].filter(Boolean).join(' ');
               return (
-                <button key={n.id} type="button" className={cls} style={{ left: p.x, top: p.y, width: W, height: H, '--d': `${n.hop * step}ms` } as React.CSSProperties}
+                <button key={n.id} type="button" className={cls} style={{ left: p.x, top: p.y, width: NW, height: H, '--d': `${n.hop * step}ms` } as React.CSSProperties}
                   aria-pressed={sel === n.id} title={n.node.summary} onClick={() => setSel(sel === n.id ? null : n.id)}
                   aria-label={`${KIND[n.node.kind] ?? n.node.kind} ${n.id}: ${n.node.summary}${n.changed ? '. Linked to the change' : ''}${n.gap ? `. Gap: ${n.gap}` : ''}`}>
                   <span className="tg-key">{n.id}</span>
@@ -148,6 +148,7 @@ export function TraceGraph({ r, onOpen }: { r: ImpactResult; onOpen: (key: strin
                   {n.gap && <Warning size={12} className="tg-gap-icon" />}
                   {n.node.kind === 'test' && <span className="tg-sub">{n.node.lastResult ?? 'no result'}</span>}
                   {!!n.node.files?.length && <span className="tg-sub">{n.node.files.map((f) => f.split('/').pop()).join(', ')}</span>}
+                  {vertical && n.node.kind !== 'test' && !n.node.files?.length && <span className="tg-sub">{n.node.summary}</span>}
                 </button>
               );
             })}

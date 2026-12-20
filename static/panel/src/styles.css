@@ -306,7 +306,10 @@ blockquote::before { content: open-quote; } blockquote::after { content: close-q
 .tg-scroll { overflow-x: auto; padding: 2px 2px 4px; }
 .tg-canvas { position: relative; }
 .tg-col { position: absolute; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--ds-text-subtlest); white-space: nowrap; }
-.tg-vertical .tg-col { left: 0; }
+.tg-vertical .tg-col { left: 0; width: 88px; white-space: normal; text-align: right; }
+.tree-fold > summary { cursor: pointer; font-size: 12px; line-height: 16px; color: var(--ds-text-subtle); padding: 4px 0; }
+.tree-fold > summary:hover { color: var(--ds-text); }
+.tree-fold[open] > summary { margin-bottom: 8px; }
 .tg-edges { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
 .tg-edge { fill: none; stroke: var(--ds-border-bold); stroke-width: 1.5; transition: opacity 150ms ease-out; }
 .tg-path { stroke: var(--ds-border-danger); stroke-width: 2; }
