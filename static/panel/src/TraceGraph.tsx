@@ -35,7 +35,7 @@ function useWidth() {
 }
 
 /** ghost: a simulation's before → after drawn on today's graph. Items that drop out, links that are cut, requirements that lose traceability. */
-export interface Ghost { nodes: Set<string>; lost: Set<string>; edges: Set<string> }
+export interface Ghost { nodes: Set<string>; lost: Set<string>; edges: Set<string>; invalid: Set<string> }
 
 export function TraceGraph({ r, onOpen, ghost }: { r: ImpactResult; onOpen: (key: string) => void; ghost?: Ghost }) {
   const [sel, setSel] = useState<string | null>(null);
@@ -117,7 +117,7 @@ export function TraceGraph({ r, onOpen, ghost }: { r: ImpactResult; onOpen: (key
 
   return (
     <div className="tg" ref={box}>
-      {ghost ? <p className="meta">On the graph: struck items drop out of this change, dashed links are cut, and an amber tag marks lost traceability.</p> : <div className="tg-bar">
+      {ghost ? <p className="meta">On the graph: struck items drop out of this change, dashed links are cut or lost, and amber tags mark lost traceability and tests that would verify nothing.</p> : <div className="tg-bar">
         <span className="tg-legend" aria-hidden="true">
           <span><i className="lg lg-changed" />changed</span><span><i className="lg lg-path" />path to hazard</span><span><i className="lg lg-gap" />gap</span>
         </span>
@@ -141,13 +141,14 @@ export function TraceGraph({ r, onOpen, ghost }: { r: ImpactResult; onOpen: (key
             </svg>
             {g.nodes.map((n) => {
               const p = layout.pos.get(n.id)!;
-              const cls = ['tg-node', n.changed && 'tg-changed', n.gap && 'tg-gap', ghost?.nodes.has(n.id) && 'tg-ghost', ghost?.lost.has(n.id) && 'tg-lost', near && !near.has(n.id) && 'tg-dim', sel === n.id && 'tg-sel'].filter(Boolean).join(' ');
+              const cls = ['tg-node', n.changed && 'tg-changed', n.gap && 'tg-gap', ghost?.nodes.has(n.id) && 'tg-ghost', ghost?.lost.has(n.id) && 'tg-lost', ghost?.invalid.has(n.id) && 'tg-invalid', near && !near.has(n.id) && 'tg-dim', sel === n.id && 'tg-sel'].filter(Boolean).join(' ');
               return (
                 <button key={n.id} type="button" className={cls} style={{ left: p.x, top: p.y, width: NW, height: H, '--d': `${n.hop * step}ms` } as React.CSSProperties}
                   aria-pressed={sel === n.id} title={n.node.summary} onClick={() => setSel(sel === n.id ? null : n.id)}
-                  aria-label={`${KIND[n.node.kind] ?? n.node.kind} ${n.id}: ${n.node.summary}${n.changed ? '. Linked to the change' : ''}${n.gap ? `. Gap: ${n.gap}` : ''}${ghost?.nodes.has(n.id) ? '. Drops out in the simulation' : ''}${ghost?.lost.has(n.id) ? '. Loses traceability in the simulation' : ''}`}>
+                  aria-label={`${KIND[n.node.kind] ?? n.node.kind} ${n.id}: ${n.node.summary}${n.changed ? '. Linked to the change' : ''}${n.gap ? `. Gap: ${n.gap}` : ''}${ghost?.nodes.has(n.id) ? '. Drops out in the simulation' : ''}${ghost?.lost.has(n.id) ? '. Loses traceability in the simulation' : ''}${ghost?.invalid.has(n.id) ? '. Would verify nothing in the simulation' : ''}`}>
                   <span className="tg-key">{n.id}</span>
                   {ghost?.lost.has(n.id) && <span className="tg-lost-tag">traceability lost</span>}
+                  {ghost?.invalid.has(n.id) && <span className="tg-lost-tag">verifies nothing</span>}
                   {n.node.kind === 'goal' && n.node.asil && <span className={`tg-asil asil-${n.node.asil}`}>{n.node.asil}</span>}
                   {n.gap && <Warning size={12} className="tg-gap-icon" />}
                   {n.node.kind === 'test' && <span className="tg-sub">{n.node.lastResult ?? 'no result'}</span>}

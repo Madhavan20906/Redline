@@ -31,9 +31,10 @@ const pct = (v: number, l: Limit) => `${Math.min(100, Math.max(0, ((v - l.lo) / 
 
 /** Track with the accepted band, the red line(s) at the limit, and a marker for the value. children: the slider, when interactive. */
 export function Gauge({ l, value, label, children }: { l: Limit; value?: number; label: string; children?: React.ReactNode }) {
+  const live = !!children;   // a slider: the round thumb means draggable; read-only values are a tick
   const outside = value !== undefined && ((l.max !== undefined && value > l.max) || (l.min !== undefined && value < l.min));
   return (
-    <div className={`gauge${outside ? ' gauge-outside' : ''}`}>
+    <div className={`gauge${outside ? ' gauge-outside' : ''}${live ? '' : ' gauge-static'}`}>
       <div className="gauge-track">
         {l.max !== undefined && <span className="gauge-beyond" style={{ left: pct(l.max, l), right: 0 }} />}
         {l.min !== undefined && <span className="gauge-beyond" style={{ left: 0, right: `calc(100% - ${pct(l.min, l)})` }} />}

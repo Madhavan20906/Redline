@@ -10,6 +10,9 @@ import { TraceGraph } from './TraceGraph';
 
 const KEY = /\b[A-Z][A-Z0-9]*-\d+\b/g;
 const DEBOUNCE_MS = 400;
+/** The edit as the engine parsed it, so the result names exactly what it answers. */
+const editText = (e: PanelSimulation['edits'][number]) => e.op === 'set' ? `${e.parameter} = ${e.value} ${e.unit}` : e.op === 'remove' ? `remove ${e.key}`
+  : e.op === 'asil' ? `asil ${e.key} ${e.asil ?? 'unknown'}` : `${e.op} ${e.a} ${e.b}`;
 
 /** Edits a reviewer can point at, built from what the walk returned. */
 function suggestions(r: ImpactResult) {
@@ -58,7 +61,8 @@ export function WhatIf({ r, simulate, open }: { r: ImpactResult; simulate: (edit
     for (const e of res.edits) if (e.op === 'remove') nodes.add(e.key);
     const lost = new Set(res.lostTraceability.flatMap((t) => t.match(KEY)?.slice(0, 1) ?? []));
     const edges = new Set(res.edits.flatMap((e) => e.op === 'unlink' ? [`${e.a}>${e.b}`, `${e.b}>${e.a}`] : []));
-    return { nodes, lost, edges };
+    const invalid = new Set(res.invalidTests.flatMap((t) => t.match(KEY)?.slice(0, 1) ?? []));
+    return { nodes, lost, edges, invalid };
   }, [res]);
   const keys = (xs: string[], tone: 'add' | 'del') => xs.map((k) => <button key={k} type="button" className={`keylink keylink-${tone}`} onClick={() => open(k)}>{tone === 'add' ? '+' : '−'} {k}</button>);
   const rows = res ? ([['Safety goals', res.goals], ['Hazards', res.hazards], ['Requirements', res.requirements], ['Tests to re-run', res.tests]] as const).filter(([, x]) => x.added.length || x.removed.length) : [];
@@ -109,12 +113,13 @@ export function WhatIf({ r, simulate, open }: { r: ImpactResult; simulate: (edit
           : busy ? <p className="meta">Re-walking the safety case…</p>
             : !res ? <p className="meta">Move the value or pick an edit to see what the engine would decide.</p> : (
               <>
-                <p className={`wi-asil wi-${res.asil.direction}`}>ASIL {res.asil.before} → {res.asil.after}{res.asil.direction === 'same' ? ' (unchanged)' : ''}</p>
+                <p className="wi-for"><span className="wi-row-label">Engine result for</span>{res.edits.map((e, i) => <code key={i}>{editText(e)}</code>)}</p>
+                <p className={res.asil.direction === 'same' ? 'meta' : `wi-asil wi-${res.asil.direction}`}>ASIL {res.asil.before} → {res.asil.after}{res.asil.direction === 'same' ? ' (unchanged)' : ''}</p>
                 {res.risk.length > 0 && <ul className="wi-risk">{res.risk.map((x) => <li key={x}>{x}</li>)}</ul>}
                 {rows.map(([label, x]) => <p key={label} className="wi-row"><span className="wi-row-label">{label}</span>{keys(x.added, 'add')}{keys(x.removed, 'del')}</p>)}
                 {!!(res.signoffs.added.length || res.signoffs.removed.length) && <p className="wi-row"><span className="wi-row-label">Sign-offs</span>{[...res.signoffs.added.map((s) => `+ ${role(s)}`), ...res.signoffs.removed.map((s) => `− ${role(s)}`)].join(', ')}</p>}
-                {[...res.invalidTests.map((t) => `Invalid test: ${t}`), ...res.gaps.added.map((g) => `New gap: ${g.replace(/^\w[\w-]* [^:]*: /, '')}`)].map((t) => <p key={t} className="meta">{t}</p>)}
-                {ghost && (ghost.nodes.size > 0 || ghost.lost.size > 0 || ghost.edges.size > 0) && <TraceGraph r={r} onOpen={open} ghost={ghost} />}
+                {res.gaps.added.map((g) => <p key={g} className="meta">New gap: {g.replace(/^\w[\w-]* [^:]*: /, '')}</p>)}
+                {ghost && (ghost.nodes.size > 0 || ghost.lost.size > 0 || ghost.edges.size > 0 || ghost.invalid.size > 0) && <TraceGraph r={r} onOpen={open} ghost={ghost} />}
               </>
             )}
       </div>

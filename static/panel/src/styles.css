@@ -291,7 +291,7 @@ blockquote::before { content: open-quote; } blockquote::after { content: close-q
 .admin-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 
 .decision-reason { font-size: 13px; color: var(--ds-text-subtle); margin-top: 6px; }
-.decision-reason-high { color: var(--ds-text-danger); font-weight: 500; }
+.decision-reason-high { color: var(--ds-text); font-weight: 500; }
 
 /* ---------- traceability graph ---------- */
 .tg { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
@@ -426,12 +426,11 @@ blockquote::before { content: open-quote; } blockquote::after { content: close-q
   position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%;
   background: var(--ds-surface); box-shadow: 0 0 0 2px var(--ds-icon); transition: left 150ms ease-out;
 }
-.gauge-outside .gauge-mark { box-shadow: 0 0 0 2px var(--ds-icon-danger); background: var(--ds-background-danger-bold); }
+.gauge-static .gauge-mark { width: 3px; height: 20px; margin: -10px 0 0 -1.5px; border-radius: 2px; background: var(--ds-icon); box-shadow: none; }
 .gauge-mark-label {
   position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); white-space: nowrap;
   font-size: 12px; line-height: 16px; font-weight: 600; color: var(--ds-text); font-variant-numeric: tabular-nums;
 }
-.gauge-outside .gauge-mark-label { color: var(--ds-text-danger); }
 .gauge-scale { position: relative; display: flex; justify-content: space-between; gap: 8px; font-size: 12px; line-height: 16px; color: var(--ds-text-subtle); font-variant-numeric: tabular-nums; }
 .gauge-limit { position: absolute; top: 18px; transform: translateX(-50%); white-space: nowrap; color: var(--ds-text-danger); font-weight: 600; }
 .gauge { padding-bottom: 16px; }
@@ -444,3 +443,31 @@ blockquote::before { content: open-quote; } blockquote::after { content: close-q
 .seg-ctl .btn:first-child { border-radius: 6px 0 0 6px; }
 .seg-ctl .btn:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
 .seg-ctl .btn[aria-pressed="true"] { position: relative; z-index: 1; }
+
+/* ---------- sign-off cards: one per role ---------- */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 8px; border: 1px solid var(--ds-border); background: var(--ds-surface); }
+.card-signed { background: var(--ds-background-success); border-color: var(--ds-border-success); }
+.card-head { display: flex; align-items: center; gap: 8px; }
+.card-signed .avatar { background: var(--ds-background-success-bold); color: var(--ds-text-inverse); }
+.card .pop { align-self: flex-start; }
+.card-btn { align-self: stretch; margin-top: auto; }
+.voided { font-size: 12px; line-height: 16px; color: var(--ds-text-subtle); }
+.voided s { color: var(--ds-text-danger); text-decoration-thickness: 2px; }
+
+/* ---------- proposed patch: the exact lines people sign ---------- */
+.binding { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--ds-border); background: var(--ds-background-neutral-subtle, var(--ds-surface)); font-size: 12px; line-height: 16px; }
+.binding > svg { flex: 0 0 16px; color: var(--ds-icon-subtle); }
+.binding code { overflow-wrap: anywhere; }
+.binding-bound { background: var(--ds-background-success); border-color: var(--ds-border-success); }
+.binding-bound > svg { color: var(--ds-icon-success); }
+.hunk { margin: 0; border: 1px solid var(--ds-border); border-radius: 6px; overflow: hidden; }
+.hunk-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; background: var(--ds-surface-sunken); border-bottom: 1px solid var(--ds-border); font-size: 12px; line-height: 16px; }
+.hunk-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-left: auto; }
+.tag-req { font: 600 12px/16px var(--ds-font-family-code, ui-monospace, monospace); padding: 0 6px; border-radius: 4px; background: var(--ds-background-neutral); color: var(--ds-text); }
+.hunk .patch { margin: 0; border-radius: 0; }
+.patch .ctx { color: var(--ds-text-subtle); }
+.tg-invalid { border-color: var(--ds-border-warning); }
+.tg-invalid .tg-sub { text-decoration: line-through; }
+.wi-for { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.wi-for code { font-size: 12px; padding: 0 6px; border-radius: 4px; background: var(--ds-background-neutral); }

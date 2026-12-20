@@ -74,7 +74,7 @@ export function mockApi(): Api {
       d.verdicts = { 'D-1': { verdict: 'conflict', by: 'Lena Fischer', at: '2026-12-18T09:35:00Z' } };
     }
     if (state === 'approved') d.approval = { by: 'Tomás Ruiz', at: '2026-12-18T09:54:00Z' };
-    if (state === 'patch-approved') d.approval = { by: 'Tomás Ruiz', at: '2026-12-18T09:54:00Z', patch: '3f9a1c0be27d5e4f8a1b2c3d4e5f60718293a4b5c6d7e8f9' };
+    if (state === 'patch-approved') d.approval = { by: 'Tomás Ruiz', at: '2026-12-18T09:54:00Z', patch: '3f9a1c0be27d5e4f8a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef' };
     d.policy = { id: 'redline-default', version: 2, name: 'Redline default (example)', separateRoles: true, independent: ['safety-engineer', 'safety-manager'] };
     d.roleMap = state === 'no-roles' ? null : { version: 3, by: 'Ada Admin', at: now };
     d.assessment = { id: '9f2c41d07ab3e815' } as PanelData['assessment'];

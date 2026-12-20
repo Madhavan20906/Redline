@@ -328,14 +328,7 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
         {!!r.history?.length && <p className="meta">History, not conflicts: {r.history.map((x) => `${decisionRef(x.title)} (superseded)`).join(', ')}</p>}
       </Section>
 
-      {d.proposal && (
-        <Section title="Proposed patch" count={d.proposal.files.length} aside={`sha256 ${d.proposal.hash.slice(0, 12)}`}>
-          <p className="meta">Proposed by {d.proposal.by}, {when(d.proposal.at)}. Sign-offs and the approval cover exactly these lines; after approval a coding agent may apply this diff and nothing else.</p>
-          <pre className="patch" aria-label="Proposed diff">{d.proposal.changed.map((l, i) => (
-            <span key={i} className={l.startsWith('+ ') ? 'add' : l.startsWith('- ') ? 'del' : 'file'}>{l}{'\n'}</span>
-          ))}</pre>
-        </Section>
-      )}
+      {d.proposal && <Patch d={d} />}
 
       {d.graphEvidence && (
         <Section title="Evidence in Teamwork Graph" count={d.graphEvidence.records.length} open={!settled} aside="read back during this review">
@@ -376,22 +369,36 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
       </Section>
 
       <Section id="sec-signoffs" title="Sign-offs" aside={unknown ? 'manual review' : r.highestAsil ? `required for ${r.highestAsil === 'QM' ? 'QM' : `ASIL ${r.highestAsil}`}` : undefined}>
-        <ul className="rows">
-          {rows.map((row) => (
-            <li key={row.role} className="row signoff">
-              <span className="avatar" aria-hidden="true">{row.signed ? initials(row.signed.by) : <Lock size={14} />}</span>
-              <div className="grow">
-                <p className="strong">{row.label}{row.signed && <span className="muted"> · {row.signed.by}</span>}</p>
-                <p className="meta">{!row.signed && row.assignee ? `${row.assignee} · ` : ''}{row.detail}</p>
-              </div>
-              {row.signed ? <span className="pop"><Pill tone="success"><Check size={12} />Signed {whenShort(row.signed.at)}</Pill></span>
-                : approved ? null
-                  : <button type="button" className="btn btn-primary btn-sm" disabled={!!busy || d.roleMap === null} aria-busy={busy === `sign-${row.role}`}
-                    aria-label={`Sign off as ${row.label.toLowerCase()}`} onClick={() => sign(row.role, row.label)}>
-                    {busy === `sign-${row.role}` ? 'Signing…' : 'Sign off'}
-                  </button>}
-            </li>
-          ))}
+        {!!d.invalidated?.signatures && (
+          <p className="voided"><s>{plural(d.invalidated.signatures, 'earlier sign-off')}</s> voided: the safety case changed after {d.invalidated.signatures === 1 ? 'it was' : 'they were'} given.</p>
+        )}
+        <ul className="cards">
+          {rows.map((row) => {
+            const independent = d.policy?.independent?.includes(row.role);
+            return (
+              <li key={row.role} className={`card${row.signed ? ' card-signed' : ''}`}>
+                <div className="card-head">
+                  <span className="avatar" aria-hidden="true">{row.signed ? initials(row.signed.by) : <Lock size={14} />}</span>
+                  <p className="strong">{row.label}</p>
+                </div>
+                {row.signed ? (
+                  <>
+                    <p>{row.signed.by}</p>
+                    <span className="pop"><Pill tone="success"><Check size={12} />Signed {whenShort(row.signed.at)}</Pill></span>
+                    {d.assessment && <p className="meta">Bound to assessment <code>{d.assessment.id.slice(0, 8)}</code></p>}
+                  </>
+                ) : (
+                  <>
+                    <p className="meta">{row.assignee ? `${row.assignee} · ` : ''}{row.detail}{independent ? '. Independent of the change author and assignee' : ''}.</p>
+                    {!approved && <button type="button" className="btn btn-primary btn-sm card-btn" disabled={!!busy || d.roleMap === null} aria-busy={busy === `sign-${row.role}`}
+                      aria-label={`Sign off as ${row.label.toLowerCase()}`} onClick={() => sign(row.role, row.label)}>
+                      {busy === `sign-${row.role}` ? 'Signing…' : 'Sign off'}
+                    </button>}
+                  </>
+                )}
+              </li>
+            );
+          })}
         </ul>
         {!approved && <p className="meta">Each person signs here themselves. Redline, Rovo and coding agents can't sign for anyone.</p>}
         {d.policy && <p className="meta">
@@ -450,6 +457,46 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
         )}
       </footer>
     </>
+  );
+}
+
+/** The exact diff people sign: per-file blocks tagged with the requirements whose "Files:" line names that file. */
+function Patch({ d }: { d: PanelData }) {
+  const p = d.proposal!, r = d.result;
+  const blocks: { file: string; lines: string[] }[] = [];
+  for (const l of p.changed) {
+    if (l.startsWith('file ')) blocks.push({ file: l.slice(5), lines: [] });
+    else (blocks[blocks.length - 1] ?? (blocks[0] = { file: '', lines: [] })).lines.push(l);
+  }
+  const nodes = [...r.start, ...r.affected].filter((n, i, a) => a.findIndex((m) => m.key === n.key) === i);
+  const bound = d.approval?.patch === p.hash;
+  return (
+    <Section title="Proposed patch" count={p.files.length} aside={`sha256 ${p.hash.slice(0, 12)}`}>
+      <div className={`binding${bound ? ' binding-bound' : ''}`}>
+        {bound ? <Check size={16} /> : <Lock size={16} />}
+        <p>{bound ? 'Approved for exactly these lines' : 'Sign-offs and approval cover exactly these lines'}: <code>sha256:{p.hash}</code>. {bound ? 'A coding agent may apply this diff and nothing else.' : 'Any other diff needs a new review.'}</p>
+      </div>
+      <p className="meta">Proposed by {p.by}, {when(p.at)}.</p>
+      {blocks.map((b) => {
+        const tags = nodes.filter((n) => n.files?.includes(b.file));
+        return (
+          <figure key={b.file} className="hunk">
+            <figcaption className="hunk-head">
+              <code>{b.file || 'diff'}</code>
+              <span className="hunk-tags">
+                {tags.map((n) => <span key={n.key} className="tag-req">{n.key}</span>)}
+                {tags.length > 0 && r.highestAsil && <AsilBadge asil={r.highestAsil} size="sm" />}
+                {!tags.length && <span className="meta">no requirement names this file</span>}
+              </span>
+            </figcaption>
+            <pre className="patch" aria-label={`Diff of ${b.file}`}>{b.lines.map((l, i) => (
+              <span key={i} className={l.startsWith('+ ') ? 'add' : l.startsWith('- ') ? 'del' : 'ctx'}>{l}{'\n'}</span>
+            ))}</pre>
+          </figure>
+        );
+      })}
+      <p className="meta">Requirement tags are file-level, from each requirement's "Files:" line. The ASIL is the change's highest, through its safety goals.</p>
+    </Section>
   );
 }
 
