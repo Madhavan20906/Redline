@@ -251,6 +251,103 @@ mistaken for verification of it. Evidence is informational: it never moves the g
 - External MCP is an Atlassian Preview feature and needs an admin to enable it per app install.
 - Redline is a decision aid, not a certified or qualified ISO 26262 tool.
 
+## Submission form questions
+
+### Explain how your project meets the main technology requirement
+
+Redline is built entirely on **Atlassian Forge** (Node.js 24 runtime, one app, one installation) and integrates
+with five Atlassian products and platform capabilities:
+
+- **Forge:** hosts everything. A Custom UI issue panel and a Jira admin page (React, Atlassian design tokens),
+  resolvers, 18 `action` modules, Forge KVS for sign-offs, verdicts, approvals, the hash-chained audit trail and
+  the agent firewall log, and an `endpoint` for the remote agent. Every call runs as the signed-in user, so
+  Redline sees only what that person can see.
+- **Jira:** the safety case lives here. Hazards, safety goals, requirements, code items and tests are ordinary
+  work items with a typed `redline.safety` entity property, connected by issue links. Redline walks those links,
+  reads the changelog to explain what changed since an approval, posts the impact review as a comment, labels
+  the work item, and creates change requests that carry an AI agent's exact diff.
+- **Confluence:** past decisions live here. Redline reads pages labelled `safety-decision`, compares structured
+  limits (for example "cutoff ≤ 4.2 V") with the change's value, and publishes an impact report page for each
+  review. Jira and Confluence share one installation, so every surface uses one store.
+- **Rovo:** a `rovo:agent` ("Redline") with 14 actions and 3 `rovo:skill` procedures explains impact, sign-offs,
+  release readiness and approval history in chat. A `rovo:agentConnector` ("Redline Reviewer") is an assignable
+  agent: assign it a change and it posts the review, via A2A 1.0 to a Worker that verifies the Forge invocation
+  token. `rovo:mcp` exposes all 18 actions as MCP tools, so coding agents such as Claude Code must call
+  `check_patch` before editing safety code, and may apply only the diff people approved.
+- **Teamwork Graph:** a `graph:connector` ingests an external evidence register (hardware-in-the-loop runs,
+  datasheets, reviews) as objects associated with the requirements and tests they cover, re-synced through
+  Teamwork Graph orchestration with mirrored deletions. Every review reads that evidence back, and Rovo Search
+  finds it.
+
+The gate itself is a deterministic engine in TypeScript with no language model: Rovo and coding agents relay its
+answer, and only people sign.
+
+### Why this category (Apps for Specialized Industries)
+
+Redline is built for one regulated industry: automotive functional safety under ISO 26262. Its whole model comes
+from that domain: hazards, safety goals, ASIL levels A to D, ASIL decomposition, technical safety requirements,
+and the Part 8 rule that a safety-related change needs an impact analysis before it is approved. The sign-off
+policy follows the independence that functional-safety teams require (a safety manager from ASIL C, no
+self-review by the change's author), and the evidence model (HIL runs, cell datasheets, test results with their
+age) is what a battery-management team actually keeps.
+
+A general software-development tool could link issues, but it would not know that cutting a link to a safety
+goal is a loss of traceability rather than lower risk, or that an approval must expire when the assessment
+behind it changes. Those rules are specific to safety-critical engineering, and they are exactly what Redline
+enforces. The same approach extends to other regulated fields with the same shape (IEC 62304 for medical
+devices, DO-178C for avionics, IEC 61508 for industrial systems), which is why Specialized Industries is the
+right home for it.
+
+### Bonus prize
+
+**Best App with Atlassian MCP.** It is Redline's most distinctive capability and it was verified end to end
+with Claude Code against the production app: `check_patch` blocked the edit, the agent opened change request
+BS-22 with its diff, people signed, `check_patch` returned `APPROVED_PATCH` for that exact diff, and a
+one-character change returned `PATCH_MISMATCH`.
+
+Marketplace URL: leave empty. Redline is shared by installation link and is not listed on Marketplace.
+
+### Your experience building with Forge
+
+**What worked well.** Forge let one app span four surfaces without running my own backend for the core: a Jira
+panel, a Rovo agent, an MCP server and a Teamwork Graph connector all came from one manifest and one deploy.
+Declaring an `action` once and getting it as a Rovo action *and* an MCP tool through `rovo:mcp` is the
+platform's best trick: it meant the chat agent, the coding agent and the panel genuinely call the same function.
+Running as the user (`asUser`) gave me permission-correct reads for free, which matters a lot for safety data.
+Forge KVS was simple and reliable for signatures, approvals and a hash-chained audit trail, and `forge logs`
+made it quick to check what each function actually did on the live site.
+
+**What I struggled with.**
+- External MCP access is per app installation and off by default. Until "Expose tools to MCP-compatible apps"
+  was enabled, Claude Code connected but saw no tools, with no message explaining why.
+- Rovo was not available on my first development site, so I rebuilt the demo on a site that has it.
+- Teamwork Graph objects are written with nested associations but read back in a flat shape, so my first
+  read-back returned nothing until I logged the live response.
+- Making Jira and Confluence share one installation (so the panel, Rovo and MCP share one store) took several
+  manifest iterations.
+- Custom UI runs in a cross-origin iframe, so end-to-end UI testing on a live site is hard; I built a local
+  preview harness with fixture states instead.
+
+**What I would improve.**
+- A clear diagnostic when an MCP client connects to an app whose tools are not exposed.
+- Consistent request and response shapes for Teamwork Graph writes and reads, with typed examples of read-back.
+- A first-class way to run Forge resolvers and actions in unit tests with a local KVS, without mocks.
+- A Marketplace path for apps that span Jira and Confluence without forcing them to be paid.
+- An official harness for screenshot-testing Custom UI inside the real product chrome.
+
+### Which AI tools did you leverage
+
+- **Claude Code** (Anthropic's coding agent, running Claude Opus): my main development partner for the
+  engine, tests, mutation harness, panel UI, documentation and demo video. Also the MCP client that Redline
+  guards: the live `check_patch` loop was run with Claude Code.
+- **MCP servers inside Claude Code:** the Forge MCP server for current Forge documentation and manifest
+  guidance, Context7 for library documentation, and Playwright for screenshots and UI checks of the panel.
+- **Rovo:** used as a product surface, not as a decision maker. Redline's Rovo agent explains the engine's
+  results in chat.
+
+No language model makes a safety decision in Redline. The gate is a deterministic graph walk, and model output
+can never raise or lower it.
+
 ## Built with
 
 atlassian-forge, jira, confluence, rovo, rovo-agents, model-context-protocol, teamwork-graph, a2a-protocol, claude-code, typescript, node.js, react, vite, atlassian-design-tokens, forge-custom-ui, forge-kvs, forge-bridge, jira-rest-api, confluence-rest-api, cloudflare-workers, wrangler, json-rpc, jest, github-actions, junit-xml
