@@ -42,6 +42,7 @@ hazard it protects against, and shows who has to sign. Coding agents included.
 - [How it decides](#how)
 - [Architecture](#architecture)
 - [Proof, not promises](#proof)
+- [Codegeist 2026 entry](#codegeist)
 - [Try it in ten minutes](#try)
 - [Repository tour](#tour)
 - [Development](#development)
@@ -308,6 +309,22 @@ Full details: [docs/EVIDENCE.md](docs/EVIDENCE.md) · [docs/MUTATION.md](docs/MU
 
 ---
 
+<a id="codegeist"></a>
+
+## 🏆 Codegeist 2026 entry
+
+| | Target | Why Redline fits |
+|---|---|---|
+| **Category** | **Specialized Industries** | Built for one regulated field: automotive functional safety under ISO 26262. It traces each change through hazards, safety goals and ASIL levels, and gates approval on independent sign-offs. |
+| **Bonus** | **Best App with Atlassian MCP** | 18 MCP tools. AI coding agents send their real diff to `check_patch`, safety code needs a Jira change request, and the approval is bound to that exact diff's SHA-256. Verified live with Claude Code on BS-22: blocked, then approved, then a one-character edit returned `PATCH_MISMATCH`. |
+| **Bonus** | **Best Agents: Rovo and assignable agents** | A Rovo agent with 14 actions and 3 skills, plus **Redline Reviewer** (`rovo:agentConnector`, A2A): assign it a change like a teammate and it posts the review within a minute. |
+| **Bonus** | **Best Apps with Teamwork Graph integration** | A `graph:connector` ingests an external test-evidence register (orchestrated re-sync, mirrored deletes), and every review reads it back. The safety walk itself reads Jira and Confluence over REST. |
+
+Not entered: **Best Marketplace Published App**. Redline is shared by [installation link](#try), not listed on
+Marketplace. Full write-ups for each bonus are in [docs/DEVPOST.md](docs/DEVPOST.md#bonus-prize-write-ups).
+
+---
+
 <a id="try"></a>
 
 ## 🚀 Try it in ten minutes
@@ -472,7 +489,7 @@ Released under the [MIT License](LICENSE). © 2026 Madhavan. See also the [priva
 
 <div align="center">
 <br>
-<sub>Built for <b>Codegeist 2026</b> · Apps for Specialized Industries · on Atlassian Forge</sub>
+<sub>Built for <b>Codegeist 2026</b> · Specialized Industries · on Atlassian Forge</sub>
 <br>
 <sub>Every safety conclusion traces back to its evidence. People sign. The line is theirs to cross.</sub>
 </div>

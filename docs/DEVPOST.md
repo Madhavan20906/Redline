@@ -13,6 +13,18 @@ Redline
 
 A safety-case gate for ISO 26262 changes: in Jira, in Rovo, as an agent you assign work to, and as a firewall for AI coding agents over MCP.
 
+## Category and bonuses
+
+- **Category:** Specialized Industries. Redline is built for automotive functional safety (ISO 26262): hazards,
+  safety goals, ASIL levels and independent sign-off.
+- **Bonus:** Best App with Atlassian MCP. Diff-level `check_patch`, approval bound to the exact patch, verified
+  live with Claude Code.
+- **Bonus:** Best Agents (Rovo/Assignable). A Rovo agent with 14 actions and 3 skills, plus Redline Reviewer,
+  which you assign work to like a teammate.
+- **Bonus:** Best Apps with Teamwork Graph Integration. A connector ingests an external evidence register, and
+  every review reads it back.
+- **Not entered:** Best Marketplace Published App. Redline is not listed on Marketplace.
+
 ## Pitch (3 sentences, top of the page)
 
 Before a change to automotive safety code is approved, ISO 26262 asks for an impact analysis, and today that
