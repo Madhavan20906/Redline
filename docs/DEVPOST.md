@@ -298,6 +298,10 @@ enforces. The same approach extends to other regulated fields with the same shap
 devices, DO-178C for avionics, IEC 61508 for industrial systems), which is why Specialized Industries is the
 right home for it.
 
+### App ID (Developer Console)
+
+`ari:cloud:ecosystem::app/9a7ea354-1082-49ae-a844-01643cbc58d4` (the `app.id` in `manifest.yml`).
+
 ### Bonus prize
 
 **Best App with Atlassian MCP.** It is Redline's most distinctive capability and it was verified end to end
