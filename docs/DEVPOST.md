@@ -126,8 +126,10 @@ Measured, not estimated:
 
 - The sample change: one click walks 8 linked work items, makes 7 Jira/Confluence reads, and checks every
   decision page. Engine time is about 0.2 ms per review in memory, including on 1,500-item generated cases.
-- **[Manual comparison: time yourself following the same chain by hand on BS-17 (links, decision pages, tests,
-  sign-off matrix) and put your measured minutes here. Leave this out if you don't measure it.]**
+- By hand, the same chain on BS-17 (walked once, 20 Dec 2026) means opening 9 pages: 8 Jira work items
+  (BS-17 → BS-9 → BS-7 → BS-5 → BS-3, then BS-11 → BS-14, BS-15) and the D-1 decision page in Confluence.
+  Along the way BS-11 shows 6 links, 2 of them unrelated change requests to rule out, and no page says which
+  roles must sign for ASIL C. Redline does it in one click and draws every link it read.
 
 | | By hand | With Redline |
 |---|---|---|
