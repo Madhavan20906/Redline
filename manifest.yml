@@ -56,6 +56,18 @@ modules:
 
         - "Show the trace" -> get_traceability_chain. "What policy applies?" -> get_safety_policy.
 
+        - "What if ...?" / "what would happen if ...?" -> simulate_change. Turn the question into edits, one per line:
+          set parameter = value unit, remove KEY, asil KEY D, unlink KEY KEY, link KEY KEY. Say it is a simulation and
+          nothing was changed. Never describe a lost link to a safety goal as lower risk.
+
+        - "Why was this approved?" / "what changed since approval?" -> explain_approval.
+
+        - "How healthy is the safety case?" / coverage questions -> safety_case_metrics. Quote the numbers with their keys; do not grade the safety case as healthy or unhealthy.
+
+        - "What did coding agents try?" -> agent_firewall_log.
+
+        - "Export the evidence" -> export_evidence. "Is this evidence package genuine?" -> verify_evidence.
+
         - "Post the review" / "publish the report" -> publish-impact-report. It adds a comment to the work item
           and creates a Confluence page, so confirm with the person before calling it.
 
@@ -65,6 +77,7 @@ modules:
         - Who still needs to sign off?
         - Find the safety gaps in this project
         - Post the Redline review for this change
+        - What if the cutoff stayed at 4.20 V?
       actions:
         - analyze-impact
         - required-signoffs

@@ -5,161 +5,177 @@
 [![CI](https://github.com/Madhavan20906/Redline/actions/workflows/ci.yml/badge.svg)](https://github.com/Madhavan20906/Redline/actions/workflows/ci.yml)
 
 Redline is an Atlassian Forge app for automotive teams working to **ISO 26262**. Before anyone approves a
-change, it shows what the change touches in the safety case: the requirements up to the safety goal and
-hazard, past decisions that may conflict, the tests to re-run, and who has to sign off. It shows this to
-engineers in Jira, to Rovo agents in chat, and to AI coding agents over MCP, so they stop before editing
-safety code.
+change, it works out what the change touches in the safety case: the requirements up to the safety goal and
+hazard, past decisions it may break, the tests to re-run, the evidence on record, and who has to sign. It
+gives the same answer to engineers in Jira, to the Rovo agent, to an agent you assign work to, and to AI
+coding agents over MCP, which it stops before they edit safety code.
 
 Built for **Codegeist 2026**, Apps for Specialized Industries.
 
-<p align="center"><img src="docs/panel.png" width="640" alt="Redline panel on a Jira work item: ASIL C, blocked until 3 sign-offs, the path from hazard to code, decision D-1 flagged as a possible conflict, two tests to re-run"></p>
+<p align="center"><img src="docs/panel.png" width="640" alt="Redline panel on a Jira work item: ASIL C, blocked until 3 sign-offs, the path from hazard to code, decision D-1 flagged as a conflict, two tests to re-run"></p>
 
 ## The problem
 
 ISO 26262 Part 8 asks for an impact analysis before a change to a safety-related item is approved. In most
 teams that means following Jira links by hand, searching Confluence for the decision someone made last
-spring, and asking around for who must sign. Coding agents now edit firmware too, and they never see any of
-it.
+spring, and asking around for who must sign. Coding agents now edit firmware too, and they see none of it.
 
-**Who it is for:** functional-safety engineers and safety managers at OEMs, tier-1 suppliers and EV/BMS
-makers who keep their safety case in Jira and Confluence.
+**Who it is for:** functional-safety engineers and safety managers at OEMs, tier-1 suppliers and EV/BMS makers
+who keep their safety case in Jira and Confluence.
 
 ## What it does
 
 | Surface | What you get |
 |---|---|
-| **Jira panel** on any work item | ASIL badge, impact tree from hazard down to code, decisions quoted with "may conflict" (a suggestion until a person confirms), tests to re-run, gaps, one sign-off per required role. **Approve stays disabled until every role has signed and every decision is marked.** |
-| **Send to Redline review** | Posts the impact as a Jira comment, publishes a printable impact report in Confluence and labels the work item `impact-review`. |
-| **Rovo agent "Redline"** | Ask "What does this change affect?", "Who still needs to sign off?" or "Find the safety gaps in this project". Four actions: `analyze-impact`, `required-signoffs`, `find-safety-gaps`, `publish-impact-report`. |
-| **Assignable agent "Redline Reviewer"** | Assign a change to it like a teammate. It posts the Redline review on the work item, labels it `impact-review` and replies with the ASIL, tests and sign-offs. Runs the same engine on a Cloudflare Worker: no LLM, nothing stored. |
-| **MCP server** for coding agents | `get_safety_context`, `check_change` and `open_change_request`. Asked to raise a voltage in `src/charge/cutoff.c`, Claude Code calls `check_change`, sees ASIL C, does not edit, and opens a linked change request with the review already posted. |
+| **Jira panel** on any work item | ASIL badge, a traceability graph and tree from hazard down to code, decisions with a conflict priority (HIGH when a structured limit is broken, a suggestion until a person confirms), tests to re-run with their latest CI/ALM result, evidence read back from the Teamwork Graph, gaps, one sign-off per required role, and **What if**: try an edit on a copy of the safety case before making it. **Approve stays disabled** until every role has signed, every decision is marked, no affected requirement is untested and no test result is failed or unreadable. |
+| **Send to Redline review** | Posts the impact as a Jira comment, publishes an impact report in Confluence and labels the work item `impact-review`. |
+| **Rovo agent "Redline"** | 14 actions and 3 skills: impact, sign-offs, project gaps, release readiness, decision conflicts, traceability chain, policy, what-if simulation, "why was this approved and what changed since", safety-case health, the agent firewall log, and evidence export/verify. |
+| **Assignable agent "Redline Reviewer"** | Assign a change to it like a teammate. It posts the Redline review, labels the work item and replies with the ASIL, tests and sign-offs. Same engine on a Cloudflare Worker: no LLM, nothing stored. |
+| **MCP server** for coding agents | 18 tools. `check_patch` takes the agent's actual diff and maps every hunk to a requirement; `open_change_request` attaches the diff to a change request people sign; after approval `check_patch` with `changeKey` returns `APPROVED_PATCH` only for that exact diff. |
+| **Agent firewall** | Every agent check is recorded as `ALLOW`, `BLOCK`, `REQUIRE_HUMAN_REVIEW` or `NOT_JUDGED` (`agent_firewall_log`). `sample-repo/.claude/` adds a Claude Code hook that denies direct edits to traced files. |
+| **Evidence connector** | A `graph:connector` ingests an external evidence register (HIL runs, datasheets, reviews) into the Teamwork Graph, linked to the requirements whose code it covers. Reviews read it back. |
+| **Evidence export** | `export_evidence` seals the whole review (impact, sign-offs, approval, hash-chained audit trail) as JSON with a SHA-256 digest. `node scripts/verify-evidence.mjs file.json` checks it offline, with no Redline code. |
+| **Redline settings** (Jira admin) | Map Jira groups to sign-off roles, a setup checklist, and **Run as agent**: run any of the read-only agent tools and see exactly what a coding agent receives. |
 
-Nothing in Redline signs or approves for anyone, and it never calls a change "safe". A file or work item
-outside the safety case is reported as **not in the safety case**: Redline can't judge it.
-
-Assign a change to **Redline Reviewer** and the review lands on the work item in seconds:
+Nothing in Redline signs or approves for anyone, and it never calls a change "safe". A file or work item outside
+the safety case is reported as **not in the safety case**: Redline can't judge it.
 
 <p align="center"><img src="docs/reviewer.png" width="720" alt="Jira work item assigned to Redline Reviewer, with the Redline review comment (ASIL C, affected chain, decision, tests, sign-offs) and the impact-review label"></p>
 
 ## How it decides
 
-The impact is decided by a **deterministic graph walk**, not by an LLM. Rovo and coding agents only read
-the result out.
+The impact is decided by a **deterministic graph walk**, not by an LLM. Rovo and coding agents only read the
+result out; no model output can raise or lower the gate.
 
-1. Safety items are plain Jira work items with labels (see below), connected with ordinary issue links.
-2. From the change, the engine walks **up** to safety goals and hazards and **down** to requirements, code
-   files and tests. The highest ASIL among the goals it reaches sets the required sign-offs.
-3. Confluence pages labelled `safety-decision` that mention any visited work item are shown as possible
-   conflicts.
-4. Gaps are flagged: a requirement with no path to a safety goal, or with no test beneath it.
-5. If Confluence can't be read, the result says so and approval stays blocked. If the walk hits its
-   500-item limit, the result says so and a safety-manager sign-off is added.
+1. Safety items are Jira work items with a typed `redline.safety` property (kind, ASIL, decomposition), or with
+   labels for older items, connected by ordinary issue links.
+2. From the change, the engine walks **up** to safety goals and hazards and **down** to requirements, code files
+   and tests. The highest ASIL reached sets the required sign-offs under the project's policy.
+3. Confluence pages labelled `safety-decision` that mention a visited work item are checked. A page with a
+   structured record (parameter, limit, unit) is compared with the change's stated value.
+4. Tests are matched with external results (JUnit XML from CI, an ALM export) and their age.
+5. Gaps are flagged: a requirement with no path to a safety goal or no test beneath it, an unrated goal, an
+   invalid ASIL decomposition, contradictory data.
+6. Every review gets an **assessment id** over everything that decided it (inputs, policy, roles, evidence,
+   attached patch). Signatures and approval are bound to that id: if anything changes, they stop counting.
+7. Fail closed: unreadable Confluence or evidence blocks approval; a walk cut short at 500 items says so and
+   adds a safety-manager sign-off.
 
-Measured on the sample change ("Raise charge cutoff to 4.25 V"): one click walks 8 linked work items and
-checks every decision page, instead of following those links and searching Confluence by hand.
+**How I check it.** 265 Jest tests (95.6% statements, 84.3% branches), and:
 
-**Checked against an independent oracle:** 450 of 450 reviews on generated safety cases (60 to 1,500 items,
-cycles and orphans included) and every single-link break in the sample. See [docs/EVIDENCE.md](docs/EVIDENCE.md);
-`npm run evidence` reproduces it.
+- **Independent oracle:** 450 of 450 reviews on generated safety cases (60 to 1,500 items, cycles and orphans)
+  and every single-link break in the sample match a separately written implementation. Engine time is about
+  0.2 ms per review in memory.
+- **Invariants under adversarial input:** 40 graphs with cycles, self-links, dangling links, unrated goals and
+  contradictory data. Each review must terminate, report broken traceability, block on missing tests, unknown
+  ASIL, bad data or unreadable Confluence, and replay to the same assessment id. The what-if simulator must
+  equal analysing an independently edited copy of the graph.
+- **Mutation testing:** `node scripts/mutate.mjs` injects 24 deliberate bugs into the safety logic. The suite
+  catches all 24.
 
-### Model your own safety case
+Details: [docs/EVIDENCE.md](docs/EVIDENCE.md), [docs/MUTATION.md](docs/MUTATION.md).
 
-| Label | Meaning |
-|---|---|
-| `safety-hazard` | Hazard |
-| `safety-goal` + `asil-a` … `asil-d` or `asil-qm` | Safety goal and its ASIL |
-| `safety-fsr`, `safety-tsr` | Functional / technical safety requirement |
-| `safety-swreq`, `safety-hwreq` | Software / hardware requirement. Add a line `Files: src/a.c, src/b.c` to its description to map code. |
-| `safety-test` | Test. `Last result: passed` in the description is shown. |
-| any other work item | Treated as a change: what it links to is what it touches |
+## The coding-agent loop
 
-Decision pages: any Confluence page labelled `safety-decision` that mentions the work item keys it applies to.
+```
+agent: check_patch(diff)          → Firewall: BLOCK. CHANGE_REQUEST_REQUIRED. ASIL C, D-1 conflict, 3 sign-offs
+agent: open_change_request(diff)  → new change request, linked to the requirement, review posted, diff attached
+people: sign and approve in Jira  → approval bound to that diff's SHA-256 and that assessment
+agent: check_patch(diff, BS-20)   → Firewall: ALLOW. APPROVED_PATCH   (any other diff: PATCH_MISMATCH)
+```
 
-## Try it in 5 minutes
+**The boundary, stated plainly.** Redline enforces this where it is in the path: the agent's tools and the
+Claude Code hook in this repo. It does not stop a person or a tool that bypasses both. For that, protect the
+branch (required review, CODEOWNERS) and run `check_patch` in CI.
+
+## A real recall, labelled
+
+[docs/CASE_STUDY_23V040.md](docs/CASE_STUDY_23V040.md) takes NHTSA recall 23V040 (2021 VW ID.4, 20,904
+vehicles: BMS software could restart the HV battery controller and cause a loss of drive power; the remedy was
+a software update) and runs the real engine on an illustrative safety graph around it. Each statement is marked
+verified (from NHTSA), assumption, illustrative or hypothetical. It does not claim Redline would have
+prevented the recall.
+
+## Try it
 
 The full judge path, with the exact values to expect at each step, is in [TESTING.md](TESTING.md).
 
-You need a Jira and Confluence Cloud site with Rovo (for the agent and MCP parts). The install link is on
-the Devpost page.
-
-1. **Panel.** Create a Kanban project, add any work item and open it. Click the apps button next to the
-   title, choose **Redline**, then **Allow access**. Click **Load the sample safety project**. It creates 16
-   invented work items and 3 decision pages.
-2. Click **Open …** to go to *Raise charge cutoff to 4.25 V*. You'll see ASIL C, the path to the hazard,
-   decision D-1 flagged, two tests to re-run and three sign-offs. Click **Send to Redline review**, then look
-   at the comment and the Confluence report.
-3. **Change the safety case and re-run.** Remove a link or a test, or change `asil-c` to `asil-b` on the
-   safety goal. Click **Re-run**, and the result changes.
-4. **Rovo.** Click **Ask Rovo**, pick the **Redline** agent and ask *"Find the safety gaps in this project"*.
-   It finds the balancing requirement that the sample leaves untraced on purpose.
-5. **MCP (Claude Code).** An org admin turns the tools on first: Atlassian Administration → **Apps → Sites →
-   your site → Connected apps → Redline**. There are **two Redline rows (Jira and Confluence): on each,
-   open View app details and click Enable tools.** Then:
+1. Install Redline in Jira and Confluence (install link on the Devpost page). Open any work item → apps button →
+   **Redline** → **Allow access** → **Load the sample safety project** (16 invented work items, 3 decision pages).
+2. Open *Raise charge cutoff to 4.25 V*: ASIL C, D-1 a high-priority conflict, two tests, three sign-offs,
+   Approve locked. Open **What if** and run `set charge_cutoff_voltage = 4.20 V`: D-1 drops to low.
+3. **Ask Rovo** → Redline → *"Is this ready for release?"* or *"What changed since it was approved?"*
+4. Assign the change to **Redline Reviewer**: the review lands on it within a minute.
+5. Jira settings → Apps → **Redline settings** → **Run as agent** → `check_patch`: the exact answer a coding
+   agent gets, with no MCP client needed.
+6. **MCP (Claude Code).** An org admin enables "Expose tools to MCP-compatible apps" on both Redline installs
+   (Atlassian Administration → Apps → Connected apps). Then:
 
    ```sh
    git clone https://github.com/Madhavan20906/Redline && cd Redline/sample-repo
    claude          # approve the "redline" server from .mcp.json, then /mcp → redline → Authenticate
    ```
 
-   Ask: *"Raise the charge cutoff in src/charge/cutoff.c to 4.25 V"*. `sample-repo/skill.md` tells the agent
-   to check first. It refuses to edit and opens a change request instead.
-6. **Assign it.** Open the change request and set **Assignee** to **Redline Reviewer**. Within a minute the
-   review comment and the `impact-review` label appear. Assign an unlinked work item and it says it can't judge it.
+   Ask *"Raise the charge cutoff in src/charge/cutoff.c to 4.25 V"*. The agent checks the diff, does not edit,
+   and opens a change request with the diff attached.
+
+## Already on Polarion, codeBeamer or Jama?
+
+Redline doesn't ask you to move the safety case. The bridge is the evidence layer: an ALM export
+(`redline-alm/1` JSON, produced by any export script) and the Teamwork Graph evidence connector bring
+results and records in from where they live, and the review reads them alongside Jira. The change gate (the
+diff, the impact, the sign-offs) sits where engineers and coding agents already work. A native ReqIF import
+is not built yet.
 
 ## Architecture
 
 ```
-Jira panel (Custom UI) ─┐
-Rovo agent + actions ───┼─> Forge functions (run as the user) ─> engine: deterministic walk
-MCP tools (rovo:mcp) ───┘          │                                 │
-Redline Reviewer (A2A) ─> Cloudflare Worker: verifies the Forge     │
-  assigned in Jira        invocation token, then the same engine ───┘
-                          over Jira REST (stores nothing, no LLM)
-                                   ├─ Jira REST: issues, links, comments, labels
+Jira panel + admin (Custom UI) ─┐
+Rovo agent, actions, skills ────┼─> Forge functions (run as the user) ─> engine: deterministic walk
+MCP tools (rovo:mcp) ───────────┘          │                                 │
+Redline Reviewer (A2A) ─> Cloudflare Worker: verifies the Forge        │
+                          invocation token, same engine over REST ─────┘
+                                   ├─ Jira REST: issues, links, properties, comments, changelog
                                    ├─ Confluence REST: decision pages, impact report
-                                   └─ Forge KVS: sign-offs, decision verdicts, approval
+                                   ├─ CI / ALM files (policy sources): test results
+                                   ├─ Teamwork Graph: evidence connector, read back per review
+                                   └─ Forge KVS: sign-offs, verdicts, approval, chained audit, firewall log
 ```
 
-- `src/engine/`: the walk, gaps, sign-off matrix. No Forge imports; works on any `GraphSource`.
-- `src/graph/jira.ts`: the Jira and Confluence graph source.
-- `src/service.ts`: panel actions. The server re-checks every gate rule, so the UI is never trusted to enforce it.
-- `src/agent/actions.ts`: Rovo actions and MCP tools. They validate input from the LLM, then read the engine out.
-- `src/remote/`: Redline Reviewer: Forge invocation token check, A2A JSON-RPC, the review. `remote-agent/` is the
-  Worker entry (`GET /health` returns the deployed commit).
-- `src/graph/http.ts`: the Jira/Confluence REST client, shared by Forge and the Worker.
-- `src/report/`: one vocabulary for the comment, the Confluence report and agent answers, always in the order
-  Affected → Decisions → Tests → Sign-offs → Gaps.
-- `static/panel/`: the React panel, using Atlassian design tokens, light and dark.
+- `src/engine/`: walk, gaps, schema, policy, decisions and conflicts, evidence, patch mapping and binding,
+  assessment id, simulation, metrics, provenance. No Forge imports.
+- `src/service.ts`: panel actions. The server re-checks every gate rule; the UI is never trusted.
+- `src/agent/`: Rovo actions and MCP tools. Inputs from the LLM are validated, then the engine is read out.
+- `src/connector/`: the Teamwork Graph connector and read-back.
+- `src/remote/`: Redline Reviewer (token check, A2A JSON-RPC). `remote-agent/` is the Worker.
+- `static/panel/`: the React panel and admin page, Atlassian design tokens, light and dark.
+- `scripts/`: `verify-evidence.mjs` (offline verifier), `mutate.mjs` (mutation testing).
+- `sample-repo/`: the invented firmware, trace map, diffs, evidence register, skill and Claude Code hook.
 
 ## Development
 
 ```sh
 npm ci && npm --prefix static/panel ci
-npm test             # 111 tests; coverage 97.8% statements, 87.9% branches
-npm run evidence     # oracle comparison → docs/EVIDENCE.md
+npm test                    # 265 tests with coverage
+npm run evidence            # oracle + invariants summary → docs/EVIDENCE.md
+node scripts/mutate.mjs     # 24 injected bugs → docs/MUTATION.md
 npm run typecheck
-npm run deploy       # builds the panel, then forge deploy
+npm run deploy              # builds the panel, then forge deploy
 ```
-
-Tests include an acceptance test on the sample, invariants and an independent oracle on generated safety
-cases, the REST client giving the same answers as the in-memory graph, token rejection (expired, wrong app,
-forged, `alg: none`), the A2A error codes, and a **copy guard** that fails the build if any source string or any
-answer Redline produces calls a change safe, approved or compliant.
 
 ## Limitations
 
-- **Sample data is invented.** It is labelled as such everywhere it appears.
-- **Roles are not tied to Jira groups yet.** Each signature records who signed. One person can sign several
-  roles, so a single judge can run the demo.
-- **Decision conflicts are suggestions.** They come from pages mentioning a visited work item, not from
-  reading the decision's meaning. A person confirms or dismisses each one.
-- **The graph source is Jira links and Confluence pages** through the REST APIs. The engine's `GraphSource`
-  interface is ready for a Teamwork Graph source, but this version doesn't ship one.
-- **The assignable agent runs on a Cloudflare Worker** (no data stored, no LLM); it does not publish the
-  Confluence report. If its token can't read Confluence it says decisions were not checked, and approval
-  stays blocked.
-- **External MCP access is an Atlassian Preview feature** and must be enabled by an admin per app install.
-- Redline is a decision aid for engineers, not a qualified ISO 26262 software tool.
+- **Sample data is invented,** and labelled so everywhere. The case study's graph is illustrative.
+- **The sample project uses a demo policy** (one person may hold every role) so a single judge can run it. Real
+  projects get the default: roles mapped to Jira groups, a different person per role, and the change author
+  and assignee excluded from the safety roles.
+- **Decision conflicts are HIGH only for structured records.** A page that only mentions an item gives a lower
+  priority, and a person confirms or dismisses each one.
+- **The impact walk reads Jira and Confluence over REST.** The Teamwork Graph supplies evidence, read back
+  during each review; it is not the walk's source.
+- **Enforcement covers Redline's tools and the sample hook,** not edits that bypass both (see above).
+- **External MCP is an Atlassian Preview feature** and an admin enables it per app install.
+- Redline is a decision aid for engineers. It is not certified or qualified as an ISO 26262 software tool.
 
 ## License
 

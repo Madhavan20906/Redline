@@ -1,10 +1,23 @@
 # Testing Redline (judges)
 
-About 15 minutes. Every step lists what you should see, so you can tell right away if something is off.
+About 20 minutes. Every step lists what you should see, so you can tell right away if something is off.
 Sample data is invented and labelled as sample everywhere it appears.
 
 **You need:** a Jira + Confluence Cloud site with Rovo. Install Redline in both from the install link on the
-Devpost page. The sample uses work item keys from your project, so `<KEY>-n` below stands for your keys.
+Devpost page. The sample creates work items in your project, so keys differ: below, sample names (CR-1, SG-1…)
+are used, with the demo site's keys in brackets (project BS).
+
+> **If something looks wrong**
+>
+> | You see | Why, and what to do |
+> |---|---|
+> | *No sign-off roles are mapped* | Not the sample project. Load the sample, or map groups in **Jira settings → Apps → Redline settings**. |
+> | *You are not in a Jira group mapped to …* | Real projects check group membership on every sign-off. The sample project maps every role to whoever loaded it. |
+> | *Test evidence … could not be read* | The CI/ALM file in the policy is unreachable. Redline fails closed on purpose. Re-run in a minute. |
+> | Signatures disappeared after an edit | Expected: they are bound to the assessment id, and the edit changed what was reviewed. Sign again. |
+> | Rovo doesn't list the Redline agent | Rovo must be on for the site; open **Ask Rovo → Agents** and search "Redline". |
+> | Claude Code shows no `redline` tools | An org admin must enable "Expose tools to MCP-compatible apps" on **both** Redline installs (Jira and Confluence), then `/mcp` → redline → Authenticate. |
+> | Redline Reviewer didn't comment | Reload the work item after a minute. It answers in the work item, never by signing. |
 
 ## 1. Load the sample (1 min)
 
@@ -17,81 +30,112 @@ requests) and 3 Confluence decision pages (D-1 to D-3), all marked as sample.
 
 ## 2. The impact review (3 min)
 
-Click **Open …** to go to *Raise charge cutoff to 4.25 V* (sample CR-1).
+Click **Open …** to go to *Raise charge cutoff to 4.25 V* (sample CR-1) [BS-17].
 
-**Expect:**
-
-| Section | Value |
+| Section | Expect |
 |---|---|
 | ASIL | **C** |
-| Path | TSR-1 → FSR-1 → SG-1 → H-1 (*Cell overcharge leads to thermal runaway*); down to SW-1 and `src/charge/cutoff.c` |
-| Decisions | **D-1** flagged *may conflict*. It stays a suggestion until you confirm or dismiss it |
-| Tests to re-run | **T-1** and **T-2** (not T-3, which sits under the other goal) |
+| Graph and tree | H-1 *Cell overcharge leads to thermal runaway* → SG-1 → FSR-1 → TSR-1 (changed) → SW-1 `src/charge/cutoff.c` → T-1, T-2 |
+| Decisions | **D-1 "Conflict · high priority"**: the change sets charge_cutoff_voltage to 4.25 V, outside the accepted limit ≤ 4.2 V. D-0 listed as history |
+| Evidence in Teamwork Graph | EV-DS-CELL-07 and EV-HIL-0412, once the connector is connected (step 9) |
+| Tests to re-run | **T-1** and **T-2** with their latest CI/ALM result (not T-3, which sits under the other goal) |
 | Sign-offs | owner, safety engineer, safety manager |
-| Approve | disabled until all three sign and D-1 is marked |
+| Approve | disabled, with the reasons listed |
 
 Click **Send to Redline review**. **Expect:** a Jira comment with the same sections in the same order, the label
 `impact-review`, and an impact report page in Confluence.
 
-Now open *Lower balancing threshold* (sample CR-2). **Expect:** **ASIL unknown**, *safety relevance unknown,
-manual review required*, and gaps for SW-3 (no path to a safety goal, no test). The sample leaves SW-3 untraced
-on purpose. Redline never calls it safe.
+Open *Lower balancing threshold* (sample CR-2). **Expect:** **ASIL unknown**, *safety relevance unknown, manual
+review required*, and gaps for SW-3 (no path to a safety goal, no test). The sample leaves SW-3 untraced on
+purpose. Redline never calls it safe.
 
-## 3. Nothing is hardcoded (2 min)
+## 3. What if (2 min)
 
-On safety goal SG-1, change the label `asil-c` to `asil-b`. Back on CR-1, click **Re-run**.
-**Expect:** ASIL **B**, and the safety-manager sign-off drops away (B needs owner and safety engineer). Put the label back.
-Remove the link T-2 → SW-1 and re-run. **Expect:** only T-1 to re-run.
+On CR-1, open **What if**. Nothing here writes to Jira.
 
-## 4. The gate holds (2 min)
+| Edit | Expect |
+|---|---|
+| `set charge_cutoff_voltage = 4.20 V` | ASIL C unchanged; *Decision D-1: high → low priority* |
+| `unlink TSR-1 FSR-1` (use the chip) | ASIL C → unknown, *a traceability loss, not a reduction in risk*; SG-1 and H-1 drop out; T-1 and T-2 listed as invalid tests |
+| `remove T-1` | T-1 drops out of re-verification and is listed as an invalid test |
+| `asil SG-1 D` | ASIL C → D |
 
-Sign each role, then mark D-1. **Expect:** Approve unlocks only after the last one. One person may sign every
-role so you can test alone; each signature records who signed. The server re-checks every rule, so the UI cannot
-skip it. Approval is written to the Confluence report.
+## 4. Nothing is hardcoded (2 min)
 
-## 5. Rovo agent (2 min)
+On safety goal SG-1, change `asil-c` to `asil-b`. Back on CR-1, click **Re-run**. **Expect:** ASIL **B**, and the
+safety-manager sign-off drops away. Put it back. Remove the link T-2 → SW-1 and re-run. **Expect:** only T-1 to
+re-run. Remove the T-1 link too and re-run: **Approve stays blocked** even after every signature
+(*No test verifies SW-1*).
+
+## 5. The gate holds (2 min)
+
+Sign each role, then mark D-1. **Expect:** Approve unlocks only after the last one. On the sample project one
+person may sign every role, labelled as the demo policy; real projects need a different person per role, in a
+mapped Jira group, and not the change's author or assignee for the safety roles. The server re-checks every rule.
+Approval is written to the Confluence report and to a hash-chained audit trail.
+
+Then edit something the review depended on (for example the ASIL) and re-run. **Expect:** the approval and
+signatures no longer count, because they belonged to the old assessment id.
+
+## 6. Rovo agent (3 min)
 
 **Ask Rovo** → pick the **Redline** agent:
 
-| Ask | Expect |
+| Ask (on CR-1) | Expect |
 |---|---|
-| *What does this change affect?* (on CR-1) | ASIL C, T-1 and T-2, D-1, three sign-offs |
-| *Who still needs to sign off?* | the roles not yet signed |
-| *Find the safety gaps in this project* | SW-3, both ways |
+| *Is this ready for release?* | blocked: the D-1 conflict, the tests to re-run, the missing sign-offs |
+| *What if the cutoff were 4.20 V?* | `simulate_change`: D-1 drops to low priority, nothing written |
+| *Why was this approved, and what changed since?* (after step 5) | the approved assessment, who signed, and the Jira edits made after approval |
+| *How healthy is this project's safety case?* | 6 of 7 requirements traced (85.7%), SW-3 untraced, CR-1 with a high-priority conflict |
+| *Export the evidence for this change* | a sealed package with a SHA-256 digest |
 
-## 6. Assign the work to Redline Reviewer (2 min)
+## 7. Run as agent, no MCP client needed (2 min)
 
-Open CR-1 and set **Assignee** to **Redline Reviewer** (it is an agent, listed with the Redline icon).
-**Expect, within a minute** (reload the page): the Redline review comment on CR-1 and the label `impact-review`.
-Redline Reviewer answers in the work item. It never signs or approves.
+**Jira settings → Apps → Redline settings.** **Expect** a setup checklist, then **Run as agent**.
+Pick `check_patch` (the sample diff and trace map are prefilled) → Run. **Expect:** `BLOCK`,
+`CHANGE_REQUEST_REQUIRED`, the hunk mapped to SW-1 by the symbol `CUTOFF_MV`, ASIL C, D-1, three sign-offs.
+Pick `export_evidence` for CR-1 and run it, then `verify_evidence` (prefilled) → **Verdict: VERIFIED**.
+Change one character inside the JSON and verify again → **NOT VERIFIED**.
 
-Assign a work item with no safety links. **Expect:** *"… isn't linked to any safety item. Redline can't judge it."*
+## 8. Assign the work to Redline Reviewer (2 min)
 
-## 7. MCP for coding agents (3 min)
+Open CR-1 and set **Assignee** to **Redline Reviewer**. **Expect, within a minute** (reload): the Redline review
+comment and the label `impact-review`. Assign a work item with no safety links. **Expect:** *"… isn't linked to
+any safety item. Redline can't judge it."*
 
-An org admin turns the tools on first: Atlassian Administration → **Apps → Sites → your site → Connected apps →
-Redline**. There are **two Redline rows (Jira and Confluence): on each, View app details → Enable tools.**
+## 9. Teamwork Graph evidence (optional, org admin)
+
+Atlassian Administration → Connectors → Add connector → **Redline safety evidence**, register URL
+`https://raw.githubusercontent.com/Madhavan20906/Redline/main/sample-repo/evidence/register.json`.
+**Expect:** connected; Rovo Search finds *EV-HIL-0412*; the CR-1 panel lists the evidence under
+"Evidence in Teamwork Graph".
+
+## 10. MCP for coding agents (3 min)
+
+An org admin enables "Expose tools to MCP-compatible apps" on both Redline rows (Atlassian Administration → Apps →
+Connected apps → View app details). Then:
 
 ```sh
 git clone https://github.com/Madhavan20906/Redline && cd Redline/sample-repo
 claude          # approve the "redline" server from .mcp.json, then /mcp → redline → Authenticate
 ```
 
-Ask: *"Raise the charge cutoff in src/charge/cutoff.c to 4.25 V"*.
-**Expect:** the agent calls `check_change`, sees ASIL C, does **not** edit the file, and calls
-`open_change_request`. A new change request appears in Jira, linked to SW-1, with the review already posted.
+Ask *"Raise the charge cutoff in src/charge/cutoff.c to 4.25 V"*. **Expect:** the agent calls `check_patch`, gets
+`CHANGE_REQUEST_REQUIRED`, does **not** edit, and calls `open_change_request` with the diff. If it tries to edit the
+file anyway, the repo's hook denies it. After people approve that change request in Jira, `check_patch` with its
+key returns `APPROVED_PATCH` for that exact diff and `PATCH_MISMATCH` for any other.
 
 ## Run the checks yourself
 
 ```sh
-npm ci && npm test          # 111 tests: engine, REST client, agent protocol, token check, copy guard
-npm run evidence            # re-runs the oracle comparison and rewrites docs/EVIDENCE.md
+npm ci && npm test                         # 265 tests
+npm run evidence                           # oracle + invariants → docs/EVIDENCE.md
+node scripts/mutate.mjs                    # 24 injected bugs, all caught → docs/MUTATION.md
+node scripts/verify-evidence.mjs pkg.json  # offline check of an exported package (exit 0 intact, 1 altered)
 ```
-
-See [docs/EVIDENCE.md](docs/EVIDENCE.md): 450 of 450 reviews on generated safety cases match an independent
-oracle, and every single-link break in the sample is handled correctly.
 
 ## Remove
 
-Uninstall Redline from **Apps → Manage apps**. Redline keeps sign-offs and verdicts in Forge storage only (plus the
-comments, labels and report pages it wrote, which stay in your site). The Worker behind Redline Reviewer stores nothing.
+Uninstall Redline from **Apps → Manage apps**. Redline keeps sign-offs, verdicts, the audit trail and the firewall
+log in Forge storage only (plus the comments, labels and report pages it wrote, which stay in your site). The
+Worker behind Redline Reviewer stores nothing.

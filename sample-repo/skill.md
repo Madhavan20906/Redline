@@ -36,10 +36,19 @@ Follow it for every change under `src/`, in this order:
 
 ## What this does and does not enforce
 
-This file is policy advice to the coding agent. The Redline MCP tools give the agent the facts and refuse
-to sign or approve. Nothing here stops a person or a misbehaving agent from editing files directly: for
-that, protect the branch (required review, CODEOWNERS) or add a CI step that runs the same check and fails
-when the change request for a safety-relevant diff is not approved.
+Three layers, each with a stated limit:
+
+- **The Redline MCP tools** give the agent the facts, record every check in the agent firewall log
+  (`agent_firewall_log`: ALLOW, BLOCK, REQUIRE_HUMAN_REVIEW, NOT_JUDGED) and refuse to sign or approve.
+- **`.claude/settings.json`** loads a PreToolUse hook (`.claude/hooks/redline-guard.mjs`) for Claude Code
+  sessions in this repo. It denies Edit/Write on any file listed in `redline.trace.json`, denies shell commands
+  that write to those files (`sed -i`, redirects, `tee`, `mv`, `cp`, `rm`…), and asks the person at the keyboard
+  before `git apply` or `patch`. If the trace map can't be read, it asks instead of allowing.
+- **This file** is the protocol the agent follows.
+
+None of this stops a person, another tool, or an agent run with hooks disabled. For that, protect the branch
+(required review, CODEOWNERS) or add a CI step that runs `check_patch` and fails when a safety-relevant diff has no
+approved change request.
 
 ## Sample changes
 
