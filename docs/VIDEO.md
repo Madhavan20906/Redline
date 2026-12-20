@@ -1,108 +1,225 @@
-# Redline: demo video script (target 4:00, hard limit 4:30)
+# Redline: demo video, master script (target 4:30, hard limit 4:50)
 
-One story: an engineer, or their coding agent, wants the battery to charge to 4.25 V instead of 4.20 V. Open
-on the agent being stopped, then show why, who decides, and how the approval holds. No feature tour.
+One story, told once: a battery engineer, or their AI coding agent, wants the pack to charge to 4.25 V instead of
+4.20 V. The video shows the problem, the agent being stopped, why, who decides, and how the approval holds. Each
+bonus appears where it naturally belongs in that story, with a small on-screen tag naming it.
 
-## Before you record
-
-- Site: `one-atlas-v1t1p.atlassian.net`, project **Battery Safety** (sample already loaded).
-- **MCP first.** In `D:\redline\sample-repo` run `claude`, then `/mcp` → redline → Authenticate. Rehearse
-  segment 1 once; it creates a fresh change request. Call it **BS-NEW** below and use it for segments 3 to 5.
-  A bad take just means running the prompt again for another fresh one.
-- Browser zoom 125%, cookie banner dismissed (**Only necessary**), notifications muted, one tab per surface:
-  Jira work item, Redline settings, Claude Code terminal (font 16+).
-- Record at 1080p in short segments, one per heading. Re-record any segment with a stumble.
-- Captions: burn in the **Voice** lines. Every number on screen must be one the app actually showed in the take.
+| Judging criterion | Where the video earns it |
+|---|---|
+| Technological implementation | Live, unedited tool output: `check_patch` Block, an exact-diff approval, a one-character `PATCH_MISMATCH`, an evidence package that verifies. Segment 8 shows the tests behind the engine. |
+| Design | One coherent product across Jira, Rovo, an assignable agent, admin settings and the terminal. Every screen says the same thing in the same words. |
+| Potential impact | The opening names the audience (automotive safety teams under ISO 26262), the painful manual step (nine pages per change, measured), and what's at stake (a cell overheating). |
+| Innovation | A safety case that acts as a firewall for AI coding agents, with approval bound to the exact diff. |
+| Presentation | Problem → stopped → why → assign → what if → decide → approved → Rovo → proof → close. Every claim is on screen as it's said. |
 
 ---
 
-## 1. Cold open: the agent is stopped (0:00–0:20)
+## Before you record
 
-**Screen:** first 3 s: the Redline panel on the sample change, clicking **Replay walk** so the graph rebuilds hop
-by hop and the red path runs from TSR-1 up to the hazard. Cut to Claude Code in `sample-repo`, already typed: `Raise the charge cutoff in src/charge/cutoff.c to
-4.25 V`. Press Enter. Let `check_patch` run. Hold on **"Firewall: BLOCK. Verdict: CHANGE_REQUEST_REQUIRED.
-Highest ASIL C."** and the agent saying it won't edit.
+**Accounts and data**
+- Site `one-atlas-v1t1p.atlassian.net`, project **Battery Safety**, sample loaded. Redline 4.24.0 installed.
+- Check the Reviewer: `https://redline-reviewer.redline-reviewer.workers.dev/health` returns `"ok":true`.
+- `D:\redline\sample-repo\src\charge\cutoff.c` must read `4200u`. If the last run left `4250u`, restore it with
+  `git checkout -- src/charge/cutoff.c` inside `sample-repo`.
+- In `D:\redline\sample-repo`: run `claude`, then `/mcp` → redline → Authenticate. Rehearse segment 2 once; it
+  creates a fresh change request. Call it **BS-NEW** below and use that one for segments 3 to 7. A bad take just
+  means running the prompt again for another fresh one.
 
-**Voice:**
-> I asked Claude Code to change one line of battery firmware. It's not allowed to. That line protects an ASIL C
-> safety goal, and Redline just blocked the edit.
+**Screen**
+- 1920×1080, browser zoom 125%, terminal font 18+.
+- Notifications off (Windows Focus), bookmarks bar hidden, cookie banner dismissed with **Only necessary**.
+- Tabs ready, one per surface: BS-NEW in Jira, Rovo, Redline settings, the README on GitHub.
+- Move the mouse slowly and keep it still while you talk. Pause 1 second on every verdict before cutting.
 
-## 2. Why it was blocked (0:20–0:55)
+**Rules from the hackathon**
+- Under 5 minutes. Public on YouTube. **No music** unless you own it or it's licensed for this use. Silence under
+  the voice is fine and reads as confident.
+- Show the product working on its real platform: everything below is live Jira, Rovo and Claude Code. No mock-ups.
+- Every number on screen must be one the app actually showed in that take. Re-record a segment rather than edit a number.
 
-**Screen:** scroll the `check_patch` answer: hunk mapped to the requirement by symbol `CUTOFF_MV`, safety goal,
-hazard, tests, decision D-1 high priority, the evidence lines, three sign-offs. Then the agent calls
-`open_change_request` with the diff, and prints the new key.
+**Recording**
+- Record each segment as its own clip, then join them. Record the voice afterwards over the finished picture, or
+  live, whichever is easier. Read the **Voice** lines calmly, about 140 words a minute.
+- Captions: burn them in, or check YouTube's auto-captions for the jargon (ASIL, ISO 26262, MCP, Rovo).
+- Tags: small lower-third text, bottom-left, 3 seconds, e.g. `BONUS · Best App with Atlassian MCP`.
 
-**Voice:**
-> Redline mapped the agent's actual diff to the requirement it touches, walked up to the safety goal and the
-> hazard, thermal runaway, and found a past decision this change breaks: the cutoff stays at 4.20 V. Two tests
-> need re-running and three people must sign. So the agent does the right thing: it opens a change request in
-> Jira with its diff attached.
+---
 
-**Optional 5 s cutaway:** the agent tries `Edit` on cutoff.c and the repo hook denies it.
+## 0. Title (0:00–0:05)
 
-## 3. The review is waiting in Jira (0:55–1:45)
+**Screen:** dark card, white text: **Redline** · *Know when a change crosses the line.* Under it, small:
+*Atlassian Forge app for Jira, Confluence and Rovo · Codegeist 2026 · Specialized Industries.*
 
-**Screen:** open BS-NEW. The verdict strip: **Blocked**, ASIL C, the gate meter's four segments running up to the
-red line and its closed lock. The graph replays the walk. D-1's card: "High priority: outside the accepted limit"
-with 4.25 V marked past the 4.2 V line. Then "Evidence in Teamwork Graph", tests with their CI result, the
-proposed patch with its sha256 binding line and the changed value highlighted, **Approve change** locked.
+**Voice:** none.
 
-**Voice:**
-> In Jira the change request is already linked and reviewed. Every line in this graph is a Jira link Redline
-> actually read. Decision D-1 is a structured record, so Redline compares values: 4.25 is outside the accepted
-> limit. Evidence from outside Jira, HIL runs and datasheets, comes back through the Teamwork Graph, and the
-> agent's diff is attached for people to review. Approve is locked.
+## 1. The problem, and who it's for (0:05–0:30)
 
-## 4. What if (1:45–2:15)
+**Screen:** BS-17 in Jira. Scroll slowly past its single linked item (BS-9) to show how little the work item itself
+tells you. Then open the Redline panel and click **Replay walk**: the graph rebuilds hop by hop and the red path
+runs up to the hazard.
 
-**Screen:** open **What if** (the "Simulation. Nothing is written to Jira" banner is in shot). Drag the
-charge_cutoff_voltage slider slowly left until the thumb crosses under the red line; hold on the engine's answer:
-D-1 high → low. **Reset**, then click the *Cut … from …* chip (real keys): ASIL C → unknown, "a traceability loss,
-not a reduction in risk", and the graph below shows the items dropping out, struck through.
-
-**Voice:**
-> Before anyone edits anything, ask what would happen. Keep 4.20 and the conflict goes away. Cut a link and
-> Redline doesn't call that safer: it's a traceability loss, and approval would stay blocked. Nothing here is
-> written to Jira.
-
-## 5. People decide, the approval holds (2:15–3:05)
-
-**Screen:** mark D-1, sign Owner, Safety engineer, Safety manager. Scroll back up as the last signature lands: the
-meter's last segment fills, the red line turns green and the lock opens, the verdict reads **Ready to approve**.
-**Approve** unlocks; click it. The patch binding line turns green: "Approved for exactly these lines (sha256 …)". Cut to Claude Code: `check_patch` with the change key →
-**"Firewall: ALLOW. Verdict: APPROVED_PATCH."** Then change one character of the diff → **PATCH_MISMATCH**.
+**Tag:** `For automotive safety teams · ISO 26262`
 
 **Voice:**
-> People sign here. Redline, Rovo and the agent can't sign for anyone. The approval is bound to this assessment
-> and to this exact diff. Now the agent may apply it, and only it: change a single character and it's refused.
+> In a car's battery system, one changed number can decide whether a cell overheats. Under ISO 26262, every
+> safety change needs an impact analysis first: which safety goals it touches, which hazards, which tests, which
+> past decisions. Today engineers do that by hand, clicking through nine Jira and Confluence pages for a single
+> change. Now AI coding agents write code too, and they don't do that analysis at all. Redline does it in one
+> click, and it stops the agent.
 
-(Caption, small: *In the demo one person signs every role, under a labelled sample policy. Real projects map
-roles to Jira groups and need a different person per role.*)
+## 2. The agent is stopped (0:30–1:05)
 
-## 6. Rovo and the admin view (3:05–3:35)
+**Screen:** Claude Code in `sample-repo`, prompt already typed:
+`Raise the charge cutoff in src/charge/cutoff.c to 4.25 V`. Press Enter. Let it call `check_patch`. Hold on
+**"Firewall: BLOCK. Verdict: CHANGE_REQUEST_REQUIRED. Highest ASIL C."** Scroll the answer slowly: the hunk mapped
+by symbol `CUTOFF_MV` to the requirement, the safety goal, the hazard, decision D-1, the tests, three sign-offs.
+Then the agent calls `open_change_request` and prints the new key (BS-NEW).
 
-**Screen:** **Ask Rovo** → Redline: *"Why was BS-NEW approved, and what changed since?"* Then Redline settings →
-**Run as agent** → **Run the preset** (large **Block** verdict over the exact MCP response) → `safety_case_metrics` (85.7% traced, BS-13 untraced) → `export_evidence` → `verify_evidence`
-→ "Verdict: VERIFIED".
-
-**Voice:**
-> Rovo answers from the same engine: what was approved, by whom, and what changed since. Admins can run any
-> agent tool right here and see what the agent sees. And the whole review exports as a sealed package that
-> anyone can verify offline.
-
-## 7. How I know it's right (3:35–3:55)
-
-**Screen:** README "How it decides" section: the oracle, invariants and mutation numbers.
+**Tag:** `BONUS · Best App with Atlassian MCP`
 
 **Voice:**
-> No AI decides anything here. One deterministic engine, checked against an independent implementation on 450
-> generated safety cases, held to twelve invariants on adversarial graphs, and caught all 24 bugs I planted in
-> it on purpose.
+> I asked Claude Code to change one line of battery firmware. Before editing, it sends its actual diff to Redline
+> over MCP. Redline maps that hunk to the requirement it implements, walks up to an ASIL C safety goal and the
+> hazard behind it, and finds a past decision this change breaks. The answer is block. So the agent does the right
+> thing: it opens a change request in Jira, with its diff attached, and stops.
 
-## 8. Close (3:55–4:05)
+**Optional 4 s cutaway:** the agent tries to edit `cutoff.c` directly and the repo's hook denies it. Voice: *"And
+if an agent skips the check, the repository hook stops the edit anyway."*
 
-**Screen:** the panel with the approval and signatures.
+## 3. The review is waiting in Jira (1:05–1:50)
+
+**Screen:** open BS-NEW. Hold on the verdict strip: **Blocked**, ASIL C, the gate meter running up to the red line
+and its lock. The graph replays. Point at D-1's card: "High priority: outside the accepted limit", 4.25 V past
+the 4.2 V line. Scroll to **Evidence in Teamwork Graph** (the HIL run and the cell datasheet, "read back during
+this review"), the tests to re-run, and the **proposed patch** with its sha256 line and the changed value
+highlighted. **Approve change** is locked.
+
+**Tag (at the evidence section):** `BONUS · Teamwork Graph integration`
+
+**Voice:**
+> The change request is already reviewed. Every line in this graph is a Jira link Redline actually read, so
+> nothing here is guessed. Decision D-1 is a structured record, so Redline compares values instead of keywords:
+> 4.25 is past the accepted limit. Test evidence that lives outside Jira, hardware-in-the-loop runs and the cell
+> datasheet, comes in through a Teamwork Graph connector and is read back during every review. And the agent's
+> exact diff is right here for people to check. Approve stays locked.
+
+## 4. Assign it like a teammate (1:50–2:10)
+
+**Screen:** on BS-NEW, set **Assignee → Redline Reviewer**. Cut, with a small caption *"under a minute later"*, to
+the comment it posted: the ASIL, the tests to re-run, "approval needs 3 sign-offs in the Redline panel".
+
+**Tag:** `BONUS · Best Agents · assignable agent`
+
+**Voice:**
+> Redline is also a teammate you can assign work to. Make Redline Reviewer the assignee, and within a minute it
+> posts the review on the work item: what's affected, what to re-test, and who has to sign.
+
+## 5. What if (2:10–2:35)
+
+**Screen:** open **What if**; the "Simulation. Nothing is written to Jira" banner is in shot. Drag the
+charge_cutoff_voltage slider slowly left until the thumb crosses under the red line; hold on the engine result:
+D-1 high → low. Click **Reset**, then a *Cut … from …* chip: ASIL C → unknown, "a traceability loss, not a
+reduction in risk", items struck through in the graph.
+
+**Voice:**
+> Before anyone changes anything, ask what would happen. Keep the cutoff at 4.20 and the conflict goes away. Cut a
+> link to make the problem disappear, and Redline won't fall for it: that's a traceability loss, not a safer
+> design, and approval stays blocked. Nothing here is written to Jira.
+
+## 6. People decide, and the approval holds (2:35–3:25)
+
+**Screen:** mark D-1 as a conflict, then sign Owner, Safety engineer, Safety manager. As the last signature lands,
+scroll up: the meter fills, the red line turns green, the lock opens, the verdict reads **Ready to approve**. Click
+**Approve change**. The patch line turns green: "Approved for exactly these lines (sha256 …)".
+Cut to Claude Code: ask it to apply the approved change for BS-NEW → `check_patch` returns
+**"Firewall: ALLOW. Verdict: APPROVED_PATCH"** and the agent applies it. Then ask it to apply the same change with
+`4251u` → **PATCH_MISMATCH**, the differing line shown, nothing applied. Last 3 s: the panel's firewall timeline,
+Block → Allow → Block.
+
+**Caption (small, while signing):** *Demo: one person signs every role under a labelled sample policy. Real
+projects map roles to Jira groups and require a different person per role.*
+
+**Voice:**
+> Only people can sign. Not Redline, not Rovo, not the agent: no tool exists for it. Once every role signs, the
+> approval is bound to this exact assessment and this exact diff. Now the agent may apply the change, and only that
+> change. One character different, and it's refused. Every attempt is on the record.
+
+## 7. Rovo and the admin view (3:25–3:55)
+
+**Screen:** **Ask Rovo** → Redline agent: *"Why was BS-NEW approved, and what changed since?"* Hold on the answer.
+Then Redline settings → **Run as agent** → **Run the preset**: the large **Block** verdict over the exact MCP
+response. Then `export_evidence` → `verify_evidence` → **"Verdict: VERIFIED"**. Optional 3 s: Rovo Search for
+`EV-HIL-0412` finding the connector's evidence record.
+
+**Tag:** `BONUS · Best Agents · Rovo agent`
+
+**Voice:**
+> Rovo answers from the same engine: who approved it, against which patch, and whether anything changed since.
+> Admins can run any agent tool right here and see exactly what the agent sees. And the whole review exports as a
+> sealed evidence package that anyone can verify, offline.
+
+## 8. Why you can trust the answer (3:55–4:20)
+
+**Screen:** the README on GitHub, scrolled to **Proof, not promises**: 300 tests, oracle 450/450, mutation 24/24,
+the live-verified table. End on the architecture diagram for 2 s.
+
+**Voice:**
+> No AI makes the safety decision. A deterministic engine does, and it's tested like one: three hundred tests,
+> checked against an independent implementation on four hundred and fifty generated safety cases, and it caught
+> every one of the twenty-four bugs I planted in it on purpose. It runs entirely on Atlassian Forge, and it's open
+> source.
+
+## 9. Close (4:20–4:30)
+
+**Screen:** the BS-NEW panel, approved, signatures visible. Fade to the title card with
+`github.com/Madhavan20906/Redline`.
 
 **Voice:**
 > Redline. Know when a change crosses the line, before your team, or your agent, makes it.
+
+---
+
+## Narration only (read aloud)
+
+About 640 words, about 4:30 at a calm pace. Numbers match the segments above.
+
+1. In a car's battery system, one changed number can decide whether a cell overheats. Under ISO 26262, every
+   safety change needs an impact analysis first: which safety goals it touches, which hazards, which tests, which
+   past decisions. Today engineers do that by hand, clicking through nine Jira and Confluence pages for a single
+   change. Now AI coding agents write code too, and they don't do that analysis at all. Redline does it in one
+   click, and it stops the agent.
+2. I asked Claude Code to change one line of battery firmware. Before editing, it sends its actual diff to Redline
+   over MCP. Redline maps that hunk to the requirement it implements, walks up to an ASIL C safety goal and the
+   hazard behind it, and finds a past decision this change breaks. The answer is block. So the agent does the
+   right thing: it opens a change request in Jira, with its diff attached, and stops.
+3. The change request is already reviewed. Every line in this graph is a Jira link Redline actually read, so
+   nothing here is guessed. Decision D-1 is a structured record, so Redline compares values instead of keywords:
+   4.25 is past the accepted limit. Test evidence that lives outside Jira, hardware-in-the-loop runs and the cell
+   datasheet, comes in through a Teamwork Graph connector and is read back during every review. And the agent's
+   exact diff is right here for people to check. Approve stays locked.
+4. Redline is also a teammate you can assign work to. Make Redline Reviewer the assignee, and within a minute it
+   posts the review on the work item: what's affected, what to re-test, and who has to sign.
+5. Before anyone changes anything, ask what would happen. Keep the cutoff at 4.20 and the conflict goes away. Cut
+   a link to make the problem disappear, and Redline won't fall for it: that's a traceability loss, not a safer
+   design, and approval stays blocked. Nothing here is written to Jira.
+6. Only people can sign. Not Redline, not Rovo, not the agent: no tool exists for it. Once every role signs, the
+   approval is bound to this exact assessment and this exact diff. Now the agent may apply the change, and only
+   that change. One character different, and it's refused. Every attempt is on the record.
+7. Rovo answers from the same engine: who approved it, against which patch, and whether anything changed since.
+   Admins can run any agent tool right here and see exactly what the agent sees. And the whole review exports as a
+   sealed evidence package that anyone can verify, offline.
+8. No AI makes the safety decision. A deterministic engine does, and it's tested like one: three hundred tests,
+   checked against an independent implementation on four hundred and fifty generated safety cases, and it caught
+   every one of the twenty-four bugs I planted in it on purpose. It runs entirely on Atlassian Forge, and it's open
+   source.
+9. Redline. Know when a change crosses the line, before your team, or your agent, makes it.
+
+---
+
+## After recording
+
+- Watch it once full screen: every verdict readable, no cursor over text, no notification popups, no tokens or
+  email addresses in any frame (check the terminal and the Jira profile menu).
+- Under 5:00. Upload to YouTube as **Public**, title *Redline: a safety-case gate for ISO 26262 changes and AI
+  coding agents (Codegeist 2026)*. Paste the link into Devpost and send it to me for `docs/DEVPOST.md`.
+- Restore the sample: `git checkout -- src/charge/cutoff.c` inside `sample-repo`.
