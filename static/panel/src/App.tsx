@@ -370,7 +370,7 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
 
       <Section id="sec-signoffs" title="Sign-offs" aside={unknown ? 'manual review' : r.highestAsil ? `required for ${r.highestAsil === 'QM' ? 'QM' : `ASIL ${r.highestAsil}`}` : undefined}>
         {!!d.invalidated?.signatures && (
-          <p className="voided"><s>{plural(d.invalidated.signatures, 'earlier sign-off')}</s> voided: the safety case changed after {d.invalidated.signatures === 1 ? 'it was' : 'they were'} given.</p>
+          <p className="voided"><Warning size={16} /><span><strong>{plural(d.invalidated.signatures, 'sign-off')} voided.</strong> The safety case changed after {d.invalidated.signatures === 1 ? 'it was' : 'they were'} given, so {d.invalidated.signatures === 1 ? 'that role signs' : 'those roles sign'} again.</span></p>
         )}
         <ul className="cards">
           {rows.map((row) => {
@@ -390,7 +390,7 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
                 ) : (
                   <>
                     <p className="meta">{row.assignee ? `${row.assignee} · ` : ''}{row.detail}{independent ? '. Independent of the change author and assignee' : ''}.</p>
-                    {!approved && <button type="button" className="btn btn-primary btn-sm card-btn" disabled={!!busy || d.roleMap === null} aria-busy={busy === `sign-${row.role}`}
+                    {!approved && <button type="button" className="btn btn-sm card-btn" disabled={!!busy || d.roleMap === null} aria-busy={busy === `sign-${row.role}`}
                       aria-label={`Sign off as ${row.label.toLowerCase()}`} onClick={() => sign(row.role, row.label)}>
                       {busy === `sign-${row.role}` ? 'Signing…' : 'Sign off'}
                     </button>}
@@ -474,7 +474,10 @@ function Patch({ d }: { d: PanelData }) {
     <Section title="Proposed patch" count={p.files.length} aside={`sha256 ${p.hash.slice(0, 12)}`}>
       <div className={`binding${bound ? ' binding-bound' : ''}`}>
         {bound ? <Check size={16} /> : <Lock size={16} />}
-        <p>{bound ? 'Approved for exactly these lines' : 'Sign-offs and approval cover exactly these lines'}: <code>sha256:{p.hash}</code>. {bound ? 'A coding agent may apply this diff and nothing else.' : 'Any other diff needs a new review.'}</p>
+        <div>
+          <p>{bound ? 'Approved for exactly these lines' : 'Sign-offs and approval cover exactly these lines'}: <code title={`sha256:${p.hash}`}>sha256:{p.hash.slice(0, 12)}…</code>. {bound ? 'A coding agent may apply this diff and nothing else.' : 'Any other diff needs a new review.'}</p>
+          <details className="hash-full"><summary>Full hash</summary><code>sha256:{p.hash}</code></details>
+        </div>
       </div>
       <p className="meta">Proposed by {p.by}, {when(p.at)}.</p>
       {blocks.map((b) => {
@@ -490,7 +493,7 @@ function Patch({ d }: { d: PanelData }) {
               </span>
             </figcaption>
             <pre className="patch" aria-label={`Diff of ${b.file}`}>{b.lines.map((l, i) => (
-              <span key={i} className={l.startsWith('+ ') ? 'add' : l.startsWith('- ') ? 'del' : 'ctx'}>{l}{'\n'}</span>
+              <span key={i} className={l.startsWith('+ ') ? 'add' : l.startsWith('- ') ? 'del' : 'ctx'}>{marked(l, b.lines[l.startsWith('- ') ? i + 1 : i - 1])}{'\n'}</span>
             ))}</pre>
           </figure>
         );
@@ -498,6 +501,17 @@ function Patch({ d }: { d: PanelData }) {
       <p className="meta">Requirement tags are file-level, from each requirement's "Files:" line. The ASIL is the change's highest, through its safety goals.</p>
     </Section>
   );
+}
+
+/** Highlights what differs between a removed line and the added line next to it (common prefix and suffix left plain). */
+function marked(line: string, pair?: string) {
+  if (!pair || !/^[-+] /.test(line) || !/^[-+] /.test(pair) || line[0] === pair[0]) return line;
+  let a = 0;
+  while (a < line.length && a < pair.length && line[a + 2] === pair[a + 2]) a++;
+  let z = 0;
+  while (z < line.length - a - 2 && z < pair.length - a - 2 && line[line.length - 1 - z] === pair[pair.length - 1 - z]) z++;
+  const mid = line.slice(a + 2, line.length - z);
+  return mid ? <>{line.slice(0, a + 2)}<mark>{mid}</mark>{line.slice(line.length - z)}</> : line;
 }
 
 function initials(name: string) {

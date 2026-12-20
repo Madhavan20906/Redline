@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import diffRaise from '../../../sample-repo/changes/cutoff-raise.diff?raw';
 import traceMap from '../../../sample-repo/redline.trace.json?raw';
-import { Alert } from './icons';
+import { Alert, Check, Lock, Warning } from './icons';
 
 export interface RunResult { tool: string; text: string; ms: number }
 type Field = { name: string; label: string; area?: boolean; value: string; hint?: string };
@@ -30,7 +30,10 @@ export function toolSpecs(issueKey: string, projectKey: string): { tool: string;
 }
 
 const DECISION = /^Firewall: (ALLOW|BLOCK|REQUIRE_HUMAN_REVIEW|NOT_JUDGED)\b/;
-const TONE: Record<string, string> = { ALLOW: 'pill-success', BLOCK: 'pill-danger', REQUIRE_HUMAN_REVIEW: 'pill-warning', NOT_JUDGED: 'pill-neutral' };
+const VERDICT: Record<string, { tone: string; word: string; icon: React.ReactNode }> = {
+  ALLOW: { tone: 'ok', word: 'Allow', icon: <Check size={18} /> }, BLOCK: { tone: 'block', word: 'Block', icon: <Lock size={18} /> },
+  REQUIRE_HUMAN_REVIEW: { tone: 'review', word: 'Human review', icon: <Warning size={18} /> }, NOT_JUDGED: { tone: 'none', word: 'Not judged', icon: <Alert size={18} /> },
+};
 
 export function Runner({ run, open, issueKey, projectKey }: { run: (tool: string, input: Record<string, unknown>) => Promise<RunResult>; open: (key: string) => void; issueKey: string; projectKey: string }) {
   const specs = toolSpecs(issueKey, projectKey);
@@ -41,25 +44,34 @@ export function Runner({ run, open, issueKey, projectKey }: { run: (tool: string
   const [busy, setBusy] = useState(false);
   const spec = specs.find((s) => s.tool === tool)!;
 
-  const go = async () => {
+  const go = async (t = tool, vals = values[tool]) => {
     setBusy(true); setError(null); setOut(null);
     try {
-      const input = Object.fromEntries(Object.entries(values[tool]).filter(([, v]) => v.trim() !== ''));
-      const r = await run(tool, input);
+      const input = Object.fromEntries(Object.entries(vals).filter(([, v]) => v.trim() !== ''));
+      const r = await run(t, input);
       setOut(r);
-      if (tool === 'export_evidence') {   // hand the package straight to verify_evidence
+      if (t === 'export_evidence') {   // hand the package straight to verify_evidence
         const json = r.text.split('\n').slice(2).join('\n');
         setValues((v) => ({ ...v, verify_evidence: { evidence: json } }));
       }
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
 
+  /** The preset: the sample coding agent's diff that raises the cutoff past decision D-1, sent to check_patch. */
+  const preset = () => {
+    const s = specs[0], vals = Object.fromEntries(s.fields.map((f) => [f.name, f.value]));
+    setTool(s.tool); setValues((v) => ({ ...v, [s.tool]: vals })); void go(s.tool, vals);
+  };
   const [text, data] = out ? splitData(out.text) : ['', null];
   const decision = DECISION.exec(text)?.[1];
   return (
     <fieldset className="role-set runner">
       <legend>Run as agent</legend>
       <p className="meta">The MCP tools a coding agent calls, run here with your permissions. Nothing to install: the output is exactly what Claude Code or another MCP client receives.</p>
+      <div className="preset">
+        <div><p className="strong">Preset: a coding agent raises the charge cutoff</p><p className="meta">Sends the sample diff (4.20 V → 4.25 V) to check_patch, as Claude Code would before applying it.</p></div>
+        <button type="button" className="btn btn-primary" disabled={busy} aria-busy={busy} onClick={preset}>Run the preset</button>
+      </div>
       <label className="field">
         <span className="field-label">Tool</span>
         <select value={tool} onChange={(e) => { setTool(e.target.value); setOut(null); setError(null); }}>
@@ -77,14 +89,21 @@ export function Runner({ run, open, issueKey, projectKey }: { run: (tool: string
         </label>
       ))}
       <div className="admin-actions">
-        <button type="button" className="btn btn-primary" disabled={busy} aria-busy={busy} onClick={() => void go()}>{busy ? 'Running…' : `Run ${spec.label}`}</button>
+        <button type="button" className="btn" disabled={busy} aria-busy={busy} onClick={() => void go()}>{busy ? 'Running…' : `Run ${spec.label}`}</button>
       </div>
       {error && <div className="flash" role="alert"><Alert size={16} /><span>{error}</span></div>}
       {out && (
         <div className="runner-result" role="status">
-          <p className="meta">{decision && <span className={`pill ${TONE[decision]}`}>{decision.replace(/_/g, ' ')}</span>} {out.tool} answered in {out.ms} ms.</p>
+          {decision && (
+            <div className={`fw-verdict fw-${VERDICT[decision].tone}`}>
+              {VERDICT[decision].icon}<span className="fw-word">{VERDICT[decision].word}</span><span className="fw-sub">Firewall decision for this diff</span>
+            </div>
+          )}
           {isMetrics(data) && <MetricsTable m={data} open={open} />}
-          <pre className="runner-out">{text}</pre>
+          <div className="term">
+            <div className="term-head"><code>{out.tool}</code><span>MCP response · {out.ms} ms</span></div>
+            <pre className="runner-out">{text}</pre>
+          </div>
           {data != null && <details><summary className="meta">Data (JSON)</summary><pre className="runner-out">{JSON.stringify(data, null, 2)}</pre></details>}
         </div>
       )}
