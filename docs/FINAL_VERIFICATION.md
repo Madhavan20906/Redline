@@ -38,7 +38,9 @@ remote services" and "App is egressing data" (the Redline Reviewer Worker, and f
 | Run as agent: `safety_case_metrics` | project BS | requirements traced 85.7% (6/7), with a test 85.7% (6/7), untraced BS-13, unrated goals 0, high-priority conflicts 1 of 3 change requests (BS-17), incomplete walks 0 |
 | Run as agent: `export_evidence` → `verify_evidence` | BS-17 | sealed package `sha256 81f98acb…`; verify: integrity intact, origin issued by Redline, audit chain intact, "Verdict: VERIFIED" |
 | Teamwork Graph read-back (4.8) | BS-17 panel | "Evidence in Teamwork Graph": EV-DS-CELL-07, EV-HIL-0412 covering BS-11, BS-14, BS-15 |
-| MCP enablement | Atlassian Administration → Connected apps → both Redline rows | "Expose tools to MCP-compatible apps": Enabled on the Jira and the Confluence install |
+| MCP enablement | Atlassian Administration → Connected apps → Redline (one installation for Jira + Confluence since 4.24.0) | "Expose tools to MCP-compatible apps": Enabled |
+| Claude Code over MCP, live (20 Dec 2026, prod 4.24.0) | `sample-repo`, `/mcp` → redline authenticated; asked to raise the cutoff to 4.25 V | `check_patch` → BLOCK (CHANGE_REQUEST_REQUIRED); agent did not edit; `open_change_request` opened BS-22 with the diff (sha256 b3b27f9ec7d4) and impact report; BS-22 panel showed the proposed patch and the Block |
+| Approve → APPROVED_PATCH, live | user marked D-1 and signed owner, safety engineer, safety manager on BS-22, then approved | panel: "Approved for exactly these lines"; agent `check_patch` with changeKey BS-22 → ALLOW · APPROVED_PATCH, applied unchanged; 4250u → 4251u copy → PATCH_MISMATCH, not applied; BS-22 firewall timeline: Block → Allow → Block |
 | Evidence connector | Atlassian Administration → Connectors | "Redline safety evidence", 4 indexed objects; Rovo Search returns them |
 | Structured decisions, policy line, traceability graph | BS-17 panel | D-1 high priority (verified before the 20 Dec UI pass, when the pill read "Conflict · high priority"), D-0 as history; "Sample project (demo) v2 · one person may hold several roles"; BS-3 → BS-5 → BS-7 → BS-9 → BS-11 → BS-14, BS-15 |
 | Rovo `simulate_change` (4.12) | Rovo chat, Redline agent: "What if the charge cutoff on BS-17 stayed at 4.20 V?" | "This is a simulation for BS-17; no changes have been made in Jira." D-1 HIGH → LOW, ASIL C unchanged, sign-offs unchanged |
@@ -47,10 +49,6 @@ remote services" and "App is egressing data" (the Redline Reviewer Worker, and f
 
 ## Not verified yet
 
-- **A Claude Code session over MCP** against 4.11 (needs the account owner's `/mcp` authentication). The MCP tools
-  run the same functions as Run as agent, which is verified above.
-- **Approve → `check_patch` with `changeKey` → `APPROVED_PATCH`** on the live site. Verified end to end in
-  `test/binding.test.ts` only.
 - **The Rovo chat asking `explain_approval`, `agent_firewall_log`, `export_evidence`, `verify_evidence`.** Covered by
   tests and Run as agent; `simulate_change` and `safety_case_metrics` were asked live (above).
 - **Separation of duties with three real people:** the demo site has one human account, so the strict default
