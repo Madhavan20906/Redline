@@ -3,6 +3,19 @@
 Paste each section into the matching Devpost field. Items in **[brackets]** are for you to fill in; nothing in
 brackets has been measured or written for you.
 
+| Devpost field | Paste from |
+|---|---|
+| Project name | [Name](#name) |
+| Elevator pitch (200 characters max) | [Tagline](#tagline-short-description) |
+| Category and bonus prizes | [Category and bonuses](#category-and-bonuses) |
+| About the project (Markdown) | Everything from [Pitch](#pitch-3-sentences-top-of-the-page) through [Limitations](#limitations-keep-this-section-judges-value-honesty) |
+| Bonus prize write-ups | [Bonus prize write-ups](#bonus-prize-write-ups) |
+| Built with | [Built with](#built-with) |
+| Try it out links | Repository and install link from [Links](#links) |
+| Testing instructions | [Try it (judges)](#try-it-judges) |
+| Video demo link | Your YouTube link (public) |
+| Image gallery | [Gallery](#gallery) |
+
 ---
 
 ## Name
@@ -24,6 +37,16 @@ A safety-case gate for ISO 26262 changes: in Jira, in Rovo, as an agent you assi
 - **Bonus:** Best Apps with Teamwork Graph Integration. A connector ingests an external evidence register, and
   every review reads it back.
 - **Not entered:** Best Marketplace Published App. Redline is not listed on Marketplace.
+
+## How Redline meets the judging criteria
+
+| Criterion | What a judge can check |
+|---|---|
+| **Technological implementation** | A deterministic engine with no hardcoded path: edit any link, test or ASIL on the sample and the result changes. 300 tests, 450 of 450 reviews matching an independent oracle, 24 of 24 planted bugs caught. Every Forge call runs as the signed-in user. |
+| **Design** | One product across four surfaces: a Jira panel with a verdict strip and gate meter, a walk you can replay, a What-if slider against the decision's red line, sign-off cards, an admin page with a setup checklist and Run as agent, Rovo chat, an assignable agent, and MCP tools. |
+| **Potential impact** | ISO 26262 makes an impact analysis a condition of approving a safety change. Walking the sample change by hand means opening 9 pages; Redline walks it in one click, in under 0.5 ms of engine time, and binds the approval to the exact diff. |
+| **Innovation** | A safety case that acts as a firewall for AI coding agents: the agent is blocked, opens a change request with its diff, and may apply only the diff people approved. A one-character edit is refused. |
+| **Presentation** | A video under five minutes of the real app on the live site, the real Claude Code run, a judge path that takes minutes, and every claim linked to its evidence in the repository. |
 
 ## Pitch (3 sentences, top of the page)
 
@@ -137,7 +160,7 @@ change, and a person still decides.
 Measured, not estimated:
 
 - The sample change: one click walks 8 linked work items, makes 7 Jira/Confluence reads, and checks every
-  decision page. Engine time is about 0.2 ms per review in memory, including on 1,500-item generated cases.
+  decision page. Engine time is under 0.5 ms per review in memory, including on 1,500-item generated cases.
 - By hand, the same chain on BS-17 (walked once, 20 Dec 2026) means opening 9 pages: 8 Jira work items
   (BS-17 → BS-9 → BS-7 → BS-5 → BS-3, then BS-11 → BS-14, BS-15) and the D-1 decision page in Confluence.
   Along the way BS-11 shows 6 links, 2 of them unrelated change requests to rule out, and no page says which
@@ -175,9 +198,9 @@ Full steps, with the exact values to expect and a troubleshooting table: TESTING
 
 | Bonus | What is built | Verified live on the demo site | Boundary |
 |---|---|---|---|
-| Best use of Atlassian MCP | 18 MCP tools; diff-level `check_patch`; approval bound to the exact patch; firewall log; Claude Code hook | Tools enabled on the single Jira + Confluence installation. Claude Code session verified on 20 Dec 2026: `check_patch` returned BLOCK, the agent did not edit, `open_change_request` opened BS-22 with the diff, and the BS-22 panel showed the proposed patch and the Block entry | Live approve run, 20 Dec 2026: the user marked D-1 and signed all three roles in the BS-22 panel, then approved. Claude Code's `check_patch` returned ALLOW · APPROVED_PATCH and the agent applied that exact diff; a copy with one character changed (4250u → 4251u) returned PATCH_MISMATCH and was not applied. The BS-22 firewall timeline shows Block → Allow → Block. The hook guards Claude Code sessions with this repo's settings only | The hook guards Claude Code sessions with this repo's settings only |
-| Rovo / assignable agents | Rovo agent with 14 actions and 3 skills; Redline Reviewer via `rovo:agentConnector` + A2A | Rovo answered "Is BS-17 ready for release?" with a skill and `validate_release_readiness`; Redline Reviewer posted its review on assignment | Asked live in Rovo chat: `simulate_change` and `safety_case_metrics`. `explain_approval` and export/verify are covered by tests and Run as agent |
-| Teamwork Graph | `graph:connector` ingesting an external evidence register, orchestrated re-sync, mirrored deletes; read back during every review | Connected; 4 records accepted, 0 rejected; Rovo Search finds them; BS-17 panel and `check_patch` show EV-DS-CELL-07 and EV-HIL-0412 | The walk itself reads Jira and Confluence over REST |
+| Best use of Atlassian MCP | 18 MCP tools; diff-level `check_patch`; approval bound to the exact patch; firewall log; Claude Code hook | Tools enabled on the single Jira + Confluence installation. Claude Code session verified on 20 Dec 2026: `check_patch` returned BLOCK, the agent did not edit, `open_change_request` opened BS-22 with the diff, and the BS-22 panel showed the proposed patch and the Block entry | Live approve run, 20 Dec 2026: the user marked D-1 and signed all three roles in the BS-22 panel, then approved. Claude Code's `check_patch` returned ALLOW · APPROVED_PATCH and the agent applied that exact diff; a copy with one character changed (4250u → 4251u) returned PATCH_MISMATCH and was not applied. The BS-22 firewall timeline shows Block → Allow → Block | The hook guards Claude Code sessions that use this repo's settings; protect the branch and run `check_patch` in CI for the rest |
+| Rovo / assignable agents | Rovo agent with 14 actions and 3 skills; Redline Reviewer via `rovo:agentConnector` + A2A | Rovo answered "Is BS-17 ready for release?" with a skill and `validate_release_readiness`. On BS-22 it answered "why was it approved, and has anything changed since?" with `explain_approval` (assessment, patch hash, three sign-offs, "approval is still valid"), read the firewall log, and exported and verified the evidence package (VERIFIED). Redline Reviewer posted its review within a minute of assignment | Rovo explains and relays; it cannot sign, approve or change a verdict. Redline Reviewer runs no LLM |
+| Teamwork Graph | `graph:connector` ingesting an external evidence register, orchestrated re-sync, mirrored deletes; read back during every review | Connected; 4 records accepted, 0 rejected; Rovo Search finds them; BS-17 panel and `check_patch` show EV-DS-CELL-07 and EV-HIL-0412 | Evidence is read from the graph; the walk itself reads Jira and Confluence over REST. Evidence never moves the gate on its own |
 
 ### Best use of Atlassian MCP
 
@@ -232,7 +255,23 @@ mistaken for verification of it. Evidence is informational: it never moves the g
 
 atlassian-forge, rovo, mcp, a2a, teamwork-graph, cloudflare-workers, jira, confluence, typescript, react, node.js, jest, github-actions
 
+## Gallery
+
+Upload in this order. Every image is a screenshot of the production app on the demo site, or of the real Claude
+Code run, taken on 20 Dec 2026.
+
+1. `docs/hero.gif`: the walk replays, then What if drags the cutoff under D-1's red line.
+2. `docs/gallery/01-verdict.jpg`: ASIL C, blocked, the gate meter and the walk from hazard down to the tests.
+3. `docs/gallery/02-agent-blocked.jpg`: Claude Code is blocked over MCP and opens change request BS-22 with its diff.
+4. `docs/gallery/03-evidence.jpg`: evidence from the Teamwork Graph, and the tests to re-run.
+5. `docs/gallery/04-reviewer.jpg`: the review Redline Reviewer posted after being assigned the change.
+6. `docs/gallery/05-whatif-cut.jpg`: cutting a link is reported as a traceability loss, not lower risk.
+7. `docs/gallery/06-approved.jpg`: every role signed, approval bound to the exact diff.
+8. `docs/gallery/07-mismatch.jpg`: a one-character edit returns PATCH_MISMATCH, naming the unapproved line.
+9. `docs/gallery/08-rovo.jpg`: Rovo explains why BS-22 was approved and that the approval is still valid.
+
 ## Links
 
 - Repository: https://github.com/Madhavan20906/Redline
+- Install link: see [Try it (judges)](#try-it-judges)
 - Video: **[YouTube link]**
