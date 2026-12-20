@@ -379,4 +379,4 @@ Code run (20 Dec 2026), or a diagram drawn from the code.
 
 - Repository: https://github.com/Madhavan20906/Redline
 - Install link: see [Try it (judges)](#try-it-judges)
-- Video: **[YouTube link]**
+- Video: https://youtu.be/o3jA427prZQ
