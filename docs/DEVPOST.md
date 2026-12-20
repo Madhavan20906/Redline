@@ -24,7 +24,7 @@ Redline
 
 ## Tagline (short description)
 
-A safety-case gate for ISO 26262 changes: in Jira, in Rovo, as an agent you assign work to, and as a firewall for AI coding agents over MCP.
+Know when a change crosses the line. Redline gates ISO 26262 safety changes in Jira and Rovo, and stops AI coding agents over MCP until people approve the exact diff.
 
 ## Category and bonuses
 
@@ -256,6 +256,8 @@ mistaken for verification of it. Evidence is informational: it never moves the g
 atlassian-forge, rovo, mcp, a2a, teamwork-graph, cloudflare-workers, jira, confluence, typescript, react, node.js, jest, github-actions
 
 ## Gallery
+
+Thumbnail (3:2): `docs/gallery/00-thumbnail.png`.
 
 Upload in this order. Every image is a screenshot of the production app on the demo site, or of the real Claude
 Code run, taken on 20 Dec 2026.
