@@ -295,27 +295,52 @@ blockquote::before { content: open-quote; } blockquote::after { content: close-q
 
 /* ---------- traceability graph ---------- */
 .tg { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
-.tg-scroll { overflow-x: auto; padding-bottom: 4px; }
+.tg-bar { display: flex; align-items: center; gap: 8px; }
+.tg-bar .btn { margin-left: auto; }
+.tg-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; line-height: 16px; color: var(--ds-text-subtle); }
+.tg-legend > span { display: inline-flex; align-items: center; gap: 4px; }
+.lg { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+.lg-changed { background: var(--ds-background-danger); box-shadow: inset 0 0 0 2px var(--ds-border-danger); }
+.lg-path { height: 2px; border-radius: 1px; background: var(--ds-border-danger); }
+.lg-gap { border: 2px dashed var(--ds-border-warning); }
+.tg-scroll { overflow-x: auto; padding: 2px 2px 4px; }
 .tg-canvas { position: relative; }
-.tg-col { position: absolute; top: 0; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ds-text-subtlest); }
-.tg-edges { position: absolute; inset: 0; pointer-events: none; }
-.tg-edge { fill: none; stroke: var(--ds-border-bold); stroke-width: 1.5; transition: opacity 120ms ease-out; }
+.tg-col { position: absolute; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--ds-text-subtlest); white-space: nowrap; }
+.tg-vertical .tg-col { left: 0; }
+.tg-edges { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.tg-edge { fill: none; stroke: var(--ds-border-bold); stroke-width: 1.5; transition: opacity 150ms ease-out; }
+.tg-path { stroke: var(--ds-border-danger); stroke-width: 2; }
 .tg-node {
-  position: absolute; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px;
+  position: absolute; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0;
   padding: 2px 8px; border-radius: 6px; border: 1px solid var(--ds-border); background: var(--ds-surface-raised);
   box-shadow: var(--ds-shadow-raised); font: inherit; color: var(--ds-text); cursor: pointer; text-align: left; overflow: hidden;
-  transition: opacity 120ms ease-out, border-color 120ms ease-out;
+  transition: opacity 150ms ease-out, border-color 150ms ease-out, transform 150ms ease-out;
 }
 .tg-node:hover { border-color: var(--ds-border-bold); }
-.tg-key { font-family: var(--ds-font-family-code, ui-monospace, monospace); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.tg-sub { font-size: 11px; color: var(--ds-text-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.tg-asil { position: absolute; top: 4px; right: 6px; font-size: 11px; font-weight: 700; padding: 0 4px; border-radius: 3px; }
+.tg-node:active { transform: scale(0.97); }
+.tg-key { font-family: var(--ds-font-family-code, ui-monospace, monospace); font-size: 12px; line-height: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tg-sub { font-size: 12px; line-height: 16px; color: var(--ds-text-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tg-asil { position: absolute; top: 4px; right: 6px; font-size: 12px; line-height: 16px; font-weight: 700; padding: 0 4px; border-radius: 3px; }
+.tg-gap-icon { position: absolute; top: 4px; right: 6px; color: var(--ds-icon-warning); }
 .tg-changed { border: 2px solid var(--ds-border-danger); background: var(--ds-background-danger); }
 .tg-gap { border: 2px dashed var(--ds-border-warning); }
-.tg-sel { outline: 2px solid var(--ds-border-focused); outline-offset: 1px; }
-.tg-dim { opacity: .3; }
-.tg-detail { min-height: 40px; font-size: 13px; }
-@media (prefers-reduced-motion: reduce) { .tg-edge, .tg-node { transition: none; } }
+.tg-changed.tg-gap { border-color: var(--ds-border-danger); }   /* still the changed item, now with a gap */
+.tg-sel { outline: 2px solid var(--ds-border-focused); outline-offset: 2px; }
+.tg-dim { opacity: 0.25; }
+
+/* The walk replay: nodes arrive hop by hop from the change, each link drawn as the walk crosses it. */
+.tg-play .tg-node { animation: tg-in 200ms cubic-bezier(0.16, 1, 0.3, 1) var(--d) both; }
+.tg-play .tg-edge { stroke-dasharray: 1; stroke-dashoffset: 1; animation: tg-draw var(--s) ease-out var(--d) forwards; }
+@keyframes tg-in { from { opacity: 0; transform: scale(0.9); } }
+@keyframes tg-draw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .tg-play .tg-edge { stroke-dashoffset: 0; } }
+
+.tg-card { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px 12px; border-radius: 8px; border: 1px solid var(--ds-border); background: var(--ds-surface-raised); box-shadow: var(--ds-shadow-raised); }
+.tg-card-head { display: flex; align-items: center; }
+.tg-card-key { font-weight: 600; }
+.tg-card-gap { display: flex; align-items: flex-start; gap: 6px; color: var(--ds-text-warning); }
+.tg-card-gap svg { flex: 0 0 14px; margin-top: 3px; }
+.tg-card-open { align-self: flex-start; margin-top: 4px; }
 
 /* ---------- external test evidence ---------- */
 .ev-row .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }

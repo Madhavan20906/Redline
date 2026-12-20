@@ -1,8 +1,9 @@
-// Traceability graph: hazard → goal → FSR → TSR → SW/HW (with its code files) → test, drawn from the links
-// the engine actually retrieved (result.links). Code files come from each requirement's "Files:" line. Nothing is laid out that the
-// engine did not return. Nodes are buttons (keyboard and screen-reader reachable); edges are decoration.
-import { useMemo, useState } from 'react';
+// Traceability graph: hazard → goal → FSR → TSR → SW/HW (with its code files) → test, drawn only from the links
+// the engine actually retrieved (result.links). Nothing is laid out that the engine did not return.
+// The replay shows the walk's order: outward from the changed items, one hop at a time. Nodes are buttons; edges are decoration.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ImpactResult, SafetyNode } from '../../../src/engine/model';
+import { Close, Refresh, Warning } from './icons';
 
 const COLS = [
   { id: 'hazard', label: 'Hazard' }, { id: 'goal', label: 'Safety goal' }, { id: 'fsr', label: 'FSR' }, { id: 'tsr', label: 'TSR' },
@@ -10,33 +11,80 @@ const COLS = [
 ] as const;
 type Col = (typeof COLS)[number]['id'];
 const colOf = (n: SafetyNode): Col => (n.kind === 'swreq' || n.kind === 'hwreq' ? 'req' : n.kind as Col);
+const KIND: Record<string, string> = { hazard: 'Hazard', goal: 'Safety goal', fsr: 'Functional safety requirement', tsr: 'Technical safety requirement',
+  swreq: 'Software requirement', hwreq: 'Hardware requirement', test: 'Test', change: 'Change' };
+const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
-interface GNode { id: string; col: Col; label: string; sub: string; node: SafetyNode; changed: boolean; gap?: string }
-const W = 104, H = 40, GX = 14, GY = 10, TOP = 26;
+interface GNode { id: string; col: Col; node: SafetyNode; changed: boolean; gap?: string; hop: number }
+const W = 104, H = 40, GX = 14, GY = 10, TOP = 22, ROW = 20 + H + 20;   // ROW: label + node + gap in the top-down layout
+const REPLAY_MS = 1200;
+
+/** Width of the element, so the layout can turn top-down in a narrow Jira column. */
+function useWidth() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setW(el.clientWidth);
+    const ro = new ResizeObserver(([e]) => setW(Math.round(e.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w] as const;
+}
 
 export function TraceGraph({ r, onOpen }: { r: ImpactResult; onOpen: (key: string) => void }) {
   const [sel, setSel] = useState<string | null>(null);
+  const [run, setRun] = useState(0);              // bumping it remounts the canvas, which replays the walk
+  const [box, width] = useWidth();
+  const vertical = width > 0 && width < 600;
+
   const g = useMemo(() => {
     const start = new Set(r.start.map((n) => n.key));
     const gapOf = new Map(r.gaps.filter((x) => x.key).map((x) => [x.key!, x.message]));
     const items = [...r.hazards, ...r.goals, ...r.affected, ...r.reverify].filter((n, i, a) => a.findIndex((m) => m.key === n.key) === i);
-    const nodes: GNode[] = items.map((n) => ({ id: n.key, col: colOf(n), label: n.key, sub: n.summary, node: n, changed: start.has(n.key), gap: gapOf.get(n.key) }));
-    const edges = r.links ?? [];
-    const pos = new Map<string, { x: number; y: number }>();
-    const rows: Record<string, number> = {};
-    const cols = COLS.filter((c) => nodes.some((n) => n.col === c.id));   // empty levels are gaps, shown in the list
-    for (const c of cols) for (const n of nodes.filter((x) => x.col === c.id).sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }))) {
-      const i = cols.findIndex((x) => x.id === c.id), row = rows[c.id] = (rows[c.id] ?? -1) + 1;
-      pos.set(n.id, { x: i * (W + GX), y: TOP + row * (H + GY) });
+    const keys = new Set(items.map((n) => n.key));
+    const edges = (r.links ?? []).filter(([a, b]) => keys.has(a) && keys.has(b));
+    // Hops from the changed items over retrieved links, both directions: the order the walk reached them.
+    const hop = new Map([...start].filter((k) => keys.has(k)).map((k) => [k, 0]));
+    for (let frontier = [...hop.keys()]; frontier.length;) {
+      const next: string[] = [];
+      for (const k of frontier) for (const [a, b] of edges) {
+        const o = a === k ? b : b === k ? a : null;
+        if (o && !hop.has(o)) { hop.set(o, hop.get(k)! + 1); next.push(o); }
+      }
+      frontier = next;
     }
-    const height = TOP + Math.max(1, ...Object.values(rows).map((v) => v + 1)) * (H + GY);
-    return { nodes, edges, pos, height, cols, width: cols.length * (W + GX) - GX };
+    const maxHop = Math.max(0, ...hop.values());
+    const nodes: GNode[] = items.map((n) => ({ id: n.key, col: colOf(n), node: n, changed: start.has(n.key), gap: gapOf.get(n.key), hop: hop.get(n.key) ?? maxHop + 1 }));
+    // The red path: from the changed items up to the hazards, following links upward only.
+    const up = new Set(start);
+    for (let grew = true; grew;) { grew = false; for (const [a, b] of edges) if (up.has(b) && !up.has(a)) { up.add(a); grew = true; } }
+    const cols = COLS.filter((c) => nodes.some((n) => n.col === c.id));   // empty levels are gaps, shown in the list
+    return { nodes, edges, cols, up, steps: maxHop + 2 };
   }, [r]);
+
+  const layout = useMemo(() => {
+    const pos = new Map<string, { x: number; y: number }>();
+    const byCol = g.cols.map((c) => g.nodes.filter((n) => n.col === c.id).sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true })));
+    if (!vertical) {
+      byCol.forEach((ns, i) => ns.forEach((n, row) => pos.set(n.id, { x: i * (W + GX), y: TOP + row * (H + GY) })));
+      const rows = Math.max(1, ...byCol.map((ns) => ns.length));
+      return { pos, width: g.cols.length * (W + GX) - GX, height: TOP + rows * (H + GY) - GY, labels: g.cols.map((c, i) => ({ ...c, x: i * (W + GX), y: 0 })) };
+    }
+    const widest = Math.max(1, ...byCol.map((ns) => ns.length));
+    const cw = Math.max(width - 4, widest * (W + GX) - GX);   // 4: the scroller's padding
+    byCol.forEach((ns, i) => {
+      const x0 = (cw - (ns.length * (W + GX) - GX)) / 2;
+      ns.forEach((n, j) => pos.set(n.id, { x: x0 + j * (W + GX), y: i * ROW + 20 }));
+    });
+    return { pos, width: cw, height: g.cols.length * ROW - 20, labels: g.cols.map((c, i) => ({ ...c, x: 0, y: i * ROW })) };
+  }, [g, vertical, width]);
 
   const near = useMemo(() => {
     if (!sel) return null;
-    // The whole chain through the selection: everything above it and everything below it.
-    const out = new Set([sel]);
+    const out = new Set([sel]);                     // the whole chain through the selection: above it and below it
     for (const dir of [0, 1] as const) {
       const queue = [sel];
       while (queue.length) {
@@ -46,52 +94,83 @@ export function TraceGraph({ r, onOpen }: { r: ImpactResult; onOpen: (key: strin
     }
     return out;
   }, [sel, g.edges]);
-  const selected = g.nodes.find((n) => n.id === sel);
 
-  if (g.nodes.length < 2) return null;   // one item: the list below says it all
+  useEffect(() => {
+    if (!sel) return;
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setSel(null);
+    addEventListener('keydown', esc);
+    return () => removeEventListener('keydown', esc);
+  }, [sel]);
+
+  if (g.nodes.length < 2) return null;              // one item: the list below says it all
+  const selected = g.nodes.find((n) => n.id === sel);
+  const step = REPLAY_MS / g.steps;
+  const hopOf = new Map(g.nodes.map((n) => [n.id, n.hop]));
+  const edgePath = (p: { x: number; y: number }, q: { x: number; y: number }) => {
+    if (vertical) { const x1 = p.x + W / 2, y1 = p.y + H, x2 = q.x + W / 2, y2 = q.y, my = (y1 + y2) / 2; return `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`; }
+    const x1 = p.x + W, y1 = p.y + H / 2, x2 = q.x, y2 = q.y + H / 2, mx = (x1 + x2) / 2;
+    return `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
+  };
+
   return (
-    <div className="tg">
-      <div className="tg-scroll" role="group" aria-label="Traceability graph. Select an item to highlight its links.">
-        <div className="tg-canvas" style={{ width: g.width, height: g.height }}>
-          {g.cols.map((c, i) => <span key={c.id} className="tg-col" style={{ left: i * (W + GX), width: W }}>{c.label}</span>)}
-          <svg className="tg-edges" width={g.width} height={g.height} aria-hidden="true">
-            {g.edges.map(([a, b]) => {
-              const p = g.pos.get(a), q = g.pos.get(b);
-              if (!p || !q) return null;
-              const x1 = p.x + W, y1 = p.y + H / 2, x2 = q.x, y2 = q.y + H / 2, mx = (x1 + x2) / 2;
-              const on = !near || (near.has(a) && near.has(b));
-              return <path key={`${a}>${b}`} d={`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`}
-                className={`tg-edge${on ? '' : ' tg-dim'}`} />;
-            })}
-          </svg>
-          {g.nodes.map((n) => {
-            const p = g.pos.get(n.id)!;
-            const cls = ['tg-node', n.changed && 'tg-changed', n.gap && 'tg-gap', near && !near.has(n.id) && 'tg-dim', sel === n.id && 'tg-sel'].filter(Boolean).join(' ');
-            return (
-              <button key={n.id} type="button" className={cls} style={{ left: p.x, top: p.y, width: W, height: H }}
-                aria-pressed={sel === n.id} title={n.sub} onClick={() => setSel(sel === n.id ? null : n.id)}>
-                <span className="tg-key">{n.label}</span>
-                {n.node.kind === 'goal' && n.node.asil && <span className={`tg-asil asil-${n.node.asil}`}>{n.node.asil}</span>}
-                {n.node.kind === 'test' && <span className="tg-sub">{n.node.lastResult ?? 'no result'}</span>}
-                {!!n.node.files?.length && <span className="tg-sub">{n.node.files.map((f) => f.split('/').pop()).join(', ')}</span>}
-              </button>
-            );
-          })}
-        </div>
+    <div className="tg" ref={box}>
+      <div className="tg-bar">
+        <span className="tg-legend" aria-hidden="true">
+          <span><i className="lg lg-changed" />changed</span><span><i className="lg lg-path" />path to hazard</span><span><i className="lg lg-gap" />gap</span>
+        </span>
+        <button type="button" className="btn btn-quiet btn-sm" onClick={() => { setSel(null); setRun(run + 1); }}>
+          <Refresh size={14} />Replay walk
+        </button>
       </div>
-      <div className="tg-detail" aria-live="polite">
-        {selected ? (
-          <>
-            <p><strong>{selected.node.kind.toUpperCase()} {selected.id}</strong> · {selected.sub}</p>
+      {width > 0 && (
+        <div className="tg-scroll" role="group" aria-label="Traceability graph, as the walk retrieved it. Select an item to focus its chain.">
+          <div key={run} className={`tg-canvas tg-play${vertical ? ' tg-vertical' : ''}`} style={{ width: layout.width, height: layout.height }}>
+            {layout.labels.map((c) => <span key={c.id} className="tg-col" style={{ left: c.x, top: c.y, width: vertical ? undefined : W }}>{c.label}</span>)}
+            <svg className="tg-edges" width={layout.width} height={layout.height} aria-hidden="true">
+              {g.edges.map(([a, b]) => {
+                const p = layout.pos.get(a), q = layout.pos.get(b);
+                if (!p || !q) return null;
+                const on = !near || (near.has(a) && near.has(b));
+                const from = Math.min(hopOf.get(a)!, hopOf.get(b)!);
+                return <path key={`${a}>${b}`} d={edgePath(p, q)} pathLength={1} style={{ '--d': `${from * step}ms`, '--s': `${step}ms` } as React.CSSProperties}
+                  className={`tg-edge${g.up.has(a) && g.up.has(b) ? ' tg-path' : ''}${on ? '' : ' tg-dim'}`} />;
+              })}
+            </svg>
+            {g.nodes.map((n) => {
+              const p = layout.pos.get(n.id)!;
+              const cls = ['tg-node', n.changed && 'tg-changed', n.gap && 'tg-gap', near && !near.has(n.id) && 'tg-dim', sel === n.id && 'tg-sel'].filter(Boolean).join(' ');
+              return (
+                <button key={n.id} type="button" className={cls} style={{ left: p.x, top: p.y, width: W, height: H, '--d': `${n.hop * step}ms` } as React.CSSProperties}
+                  aria-pressed={sel === n.id} title={n.node.summary} onClick={() => setSel(sel === n.id ? null : n.id)}
+                  aria-label={`${KIND[n.node.kind] ?? n.node.kind} ${n.id}: ${n.node.summary}${n.changed ? '. Linked to the change' : ''}${n.gap ? `. Gap: ${n.gap}` : ''}`}>
+                  <span className="tg-key">{n.id}</span>
+                  {n.node.kind === 'goal' && n.node.asil && <span className={`tg-asil asil-${n.node.asil}`}>{n.node.asil}</span>}
+                  {n.gap && <Warning size={12} className="tg-gap-icon" />}
+                  {n.node.kind === 'test' && <span className="tg-sub">{n.node.lastResult ?? 'no result'}</span>}
+                  {!!n.node.files?.length && <span className="tg-sub">{n.node.files.map((f) => f.split('/').pop()).join(', ')}</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      <div aria-live="polite">
+        {selected && near ? (
+          <div className="tg-card">
+            <div className="tg-card-head">
+              <span className="meta">{KIND[selected.node.kind] ?? selected.node.kind}</span>
+              <button type="button" className="icon-btn" aria-label="Clear focus" onClick={() => setSel(null)}><Close size={14} /></button>
+            </div>
+            <p><code className="tg-card-key">{selected.id}</code> {selected.node.summary}</p>
+            {selected.gap && <p className="tg-card-gap"><Warning size={14} />{selected.gap}</p>}
             <p className="meta">
-              {selected.changed ? 'Linked to the change. ' : ''}
-              {selected.gap ? `${selected.gap} ` : ''}
-              {`${g.edges.filter(([a, b]) => a === sel || b === sel).length} retrieved link(s).`}
+              {selected.changed ? 'Linked to the change. ' : `Reached ${plural(selected.hop, 'hop')} from the change. `}
+              {`${plural(g.edges.filter(([a, b]) => a === sel || b === sel).length, 'retrieved link')}, ${plural(near.size - 1, 'item')} in its chain.`}
               {selected.node.files?.length ? ` Code: ${selected.node.files.join(', ')} (from its "Files:" line, file-level).` : ''}
             </p>
-            {<button type="button" className="btn btn-link btn-sm" onClick={() => onOpen(selected.id)}>Open {selected.id}</button>}
-          </>
-        ) : <p className="meta">Every line is a Jira link the walk retrieved. Red fill: linked to the change. Dashed outline: a gap. Select an item to trace its chain.</p>}
+            <button type="button" className="btn btn-sm tg-card-open" onClick={() => onOpen(selected.id)}>Open {selected.id}</button>
+          </div>
+        ) : <p className="meta">Every line is a Jira link the walk retrieved. Select an item to focus its chain; Esc clears.</p>}
       </div>
     </div>
   );
