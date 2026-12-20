@@ -6,6 +6,7 @@ import type { Api } from './api';
 import { getApi } from './api';
 import { TraceGraph } from './TraceGraph';
 import { WhatIf } from './WhatIf';
+import { VerdictStrip } from './Verdict';
 import type { PanelSimulation } from '../../../src/engine/simulate';
 
 const EV_TONE = { PASSED: 'pill-success', FAILED: 'pill-danger', STALE: 'pill-warning', MISSING: 'pill-warning', UNAVAILABLE: 'pill-danger' } as const;
@@ -29,8 +30,8 @@ function AsilBadge({ asil, size = 'md' }: { asil?: Asil; size?: 'sm' | 'md' }) {
   return <span className={`asil asil-${asil ?? 'unknown'} asil-${size}`} title={asil ? `ASIL ${asil}` : 'No path to a safety goal'}>{label}</span>;
 }
 
-type Tone = 'success' | 'warning' | 'danger' | 'neutral';
-const Pill = ({ tone, children }: { tone: Tone; children: React.ReactNode }) => <span className={`pill pill-${tone}`}>{children}</span>;
+type PillTone = 'success' | 'warning' | 'danger' | 'neutral';
+const Pill = ({ tone, children }: { tone: PillTone; children: React.ReactNode }) => <span className={`pill pill-${tone}`}>{children}</span>;
 
 function Key({ node, onOpen }: { node: Pick<SafetyNode, 'key'>; onOpen: (k: string) => void }) {
   return <button type="button" className="key" onClick={() => onOpen(node.key)} title={`Open ${node.key}`}>{node.key}</button>;
@@ -45,11 +46,11 @@ function Notice({ tone, icon, title, children }: { tone: 'danger' | 'warning' | 
   );
 }
 
-function Section({ title, count, aside, summary, open = true, children }: {
-  title: string; count?: number; aside?: string; summary?: React.ReactNode; open?: boolean; children: React.ReactNode;
+function Section({ id, title, count, aside, summary, open = true, children }: {
+  id?: string; title: string; count?: number; aside?: string; summary?: React.ReactNode; open?: boolean; children: React.ReactNode;
 }) {
   return (
-    <details className="section" open={open}>
+    <details id={id} className="section" open={open}>
       <summary>
         <Chevron size={14} className="section-chevron" />
         <h3>{title}{count !== undefined && <span className="count"> · {count}</span>}</h3>
@@ -145,12 +146,12 @@ function Loaded({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
 function Loading() {
   return (
     <div className="loading" aria-busy="true">
-      <div className="sk-row"><span className="sk" style={{ width: 72, height: 26 }} /><span className="sk sk-round" style={{ width: 150, height: 26 }} /></div>
-      <span className="sk" style={{ width: '88%', height: 16 }} />
-      <span className="sk" style={{ width: '64%', height: 16 }} />
-      <div className="stats">{[0, 1, 2, 3].map((i) => <span key={i} className="sk" style={{ height: 54 }} />)}</div>
-      <span className="sk" style={{ height: 120 }} />
-      <p className="muted">Walking the safety graph…</p>
+      <div className="sk-row"><span className="sk" style={{ width: 64, height: 24 }} /><span className="sk" style={{ width: 96, height: 24 }} /></div>
+      <span className="sk" style={{ width: '90%', height: 20 }} />
+      <span className="sk" style={{ width: '60%', height: 20 }} />
+      <div className="sk-meter">{[0, 1, 2, 3].map((i) => <span key={i} className="sk" style={{ height: 40 }} />)}</div>
+      {[0, 1, 2].map((i) => <span key={i} className="sk" style={{ height: 44 }} />)}
+      <p className="muted" role="status">Walking the safety graph…</p>
     </div>
   );
 }
@@ -213,7 +214,6 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
   const r = d.result;
   const g = gate(d);
   const rows = signoffRows(d);
-  const signedCount = rows.filter((x) => x.signed).length;
   const unknown = r.relevance === 'unknown';
   const noGoal = r.gaps.filter((x) => x.type === 'no-goal');
   const approved = !!d.approval;
@@ -221,10 +221,6 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
   const settled = approved || ready;     // fold the detail once nothing is left to do
 
   const tone: 'blocked' | 'ready' | 'approved' | 'unknown' = approved ? 'approved' : ready ? 'ready' : unknown ? 'unknown' : 'blocked';
-  const status = approved ? <Pill tone="success">Approved</Pill>
-    : ready ? <Pill tone="success">Ready · all {rows.length} signed</Pill>
-      : unknown ? <Pill tone="danger">Manual review</Pill>
-        : <Pill tone="danger">Blocked · {g.missingRoles.length ? `${plural(g.missingRoles.length, 'sign-off')} missing` : 'decision not reviewed'}</Pill>;
 
   const goals = r.goals.map((x) => x.key);
   const headline = approved ? `Approved by ${d.approval!.by}, ${when(d.approval!.at)}.`
@@ -238,22 +234,10 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
 
   return (
     <>
-      <section className={`summary summary-${tone}`} aria-labelledby="headline">
-        <div className="summary-badges"><AsilBadge asil={r.highestAsil} />{status}</div>
-        <h2 id="headline" className="headline">{keepKeys(headline)}</h2>
-        {unknown && !settled && <p className="muted">Redline can't tell whether this matters for safety, so a safety engineer must decide.</p>}
-        {!unknown && !settled && (
-          <dl className="stats">
-            <div><dt>{r.goals.length === 1 ? 'safety goal' : 'safety goals'}</dt><dd>{r.goals.length}</dd></div>
-            <div><dt>{r.decisions.length === 1 ? 'decision' : 'decisions'}</dt><dd>{r.decisions.length}</dd></div>
-            <div><dt>{r.reverify.length === 1 ? 'test' : 'tests'}</dt><dd>{r.reverify.length}</dd></div>
-            <div><dt>signed off</dt><dd>{signedCount}/{rows.length}</dd></div>
-          </dl>
-        )}
-        <p className="meta">
-          Analysed {when(r.computedAt)} · deterministic graph walk · {plural(r.visitedCount, 'item')} visited · {d.source === 'teamwork-graph' ? 'Teamwork Graph' : 'Jira links'}
-        </p>
-      </section>
+      <VerdictStrip d={d} g={g} tone={tone} badge={<AsilBadge asil={r.highestAsil} />} headline={keepKeys(headline)}
+        meta={`Analysed ${when(r.computedAt)} · deterministic graph walk · ${plural(r.visitedCount, 'item')} visited · ${d.source === 'teamwork-graph' ? 'Teamwork Graph' : 'Jira links'}`}>
+        {unknown && !settled && <p className="verdict-note">Redline can't tell whether this matters for safety, so a safety engineer must decide.</p>}
+      </VerdictStrip>
 
       {!d.decisionsReadable && (
         <div className="notices"><Notice tone="danger" icon={<Alert size={18} />} title="Decisions couldn't be checked">
@@ -298,7 +282,7 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
         )}
       </Section>
 
-      <Section title="Decisions" count={r.decisions.length} open={!settled}
+      <Section id="sec-decisions" title="Decisions" count={r.decisions.length} open={!settled}
         summary={settled ? r.decisions.map((x) => `${decisionRef(x.title)} · ${d.verdicts[x.id]?.verdict === 'conflict' ? 'conflict confirmed' : 'not a conflict'}`).join(', ') || 'none' : undefined}>
         {r.decisions.length === 0 ? <p className="muted">No decision page is linked to the affected items.</p> : r.decisions.map((x) => {
           const v = d.verdicts[x.id];
@@ -358,7 +342,7 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
         </Section>
       )}
 
-      <Section title="Tests to re-run" count={r.reverify.length} open={!settled}
+      <Section id="sec-tests" title="Tests to re-run" count={r.reverify.length} open={!settled}
         summary={settled ? r.reverify.map((t) => t.key).join(', ') || 'none' : undefined}>
         {r.reverify.length === 0 ? <p className="muted">No test sits below the changed items.</p> : (
           <ul className="rows">
@@ -376,7 +360,7 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
         )}
       </Section>
 
-      <Section title="Sign-offs" aside={unknown ? 'manual review' : r.highestAsil ? `required for ${r.highestAsil === 'QM' ? 'QM' : `ASIL ${r.highestAsil}`}` : undefined}>
+      <Section id="sec-signoffs" title="Sign-offs" aside={unknown ? 'manual review' : r.highestAsil ? `required for ${r.highestAsil === 'QM' ? 'QM' : `ASIL ${r.highestAsil}`}` : undefined}>
         <ul className="rows">
           {rows.map((row) => (
             <li key={row.role} className="row signoff">
@@ -403,7 +387,7 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
         </p>}
       </Section>
 
-      <Section title="Gaps" count={r.gaps.length}>
+      <Section id="sec-gaps" title="Gaps" count={r.gaps.length}>
         {r.gaps.length === 0 ? <p className="ok"><Check size={16} />Every affected item traces to a safety goal and has a test.</p> : (
           <ul className="gaps">
             {r.gaps.map((gp, i) => {
@@ -439,7 +423,7 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
           <>
             <button type="button" className="btn btn-primary btn-block btn-lg btn-approve" disabled={!g.canApprove || !!busy} aria-busy={busy === 'approve'}
               aria-describedby="gate-why" onClick={() => act('approve', (a) => a.approve(), 'Change approved.', 'Couldn\'t record the approval.')}>
-              {!g.canApprove && <Lock size={16} />}{busy === 'approve' ? 'Approving…' : 'Approve change'}
+              <Lock size={16} open={g.canApprove} />{busy === 'approve' ? 'Approving…' : 'Approve change'}
             </button>
             <p id="gate-why" className="gate-why">{g.canApprove ? 'Approving records your name and the time in the impact report.' : g.reasons.join(' ')}</p>
           </>

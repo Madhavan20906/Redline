@@ -29,8 +29,14 @@ export const Close = ({ size, className }: P) => (
 export const External = ({ size, className }: P) => (
   <svg {...base(size)} className={className}><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
 );
-export const Lock = ({ size, className }: P) => (
-  <svg {...base(size)} className={className}><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+/** The shackle is its own path so the gate can lift it when the last condition is met. */
+export const Lock = ({ size, className, open }: P & { open?: boolean }) => (
+  <svg {...base(size)} className={`lock${open ? ' lock-open' : ''}${className ? ` ${className}` : ''}`}>
+    <rect x="5" y="11" width="14" height="9" rx="2" /><path className="lock-shackle" d="M8 11V8a4 4 0 0 1 8 0v3" />
+  </svg>
+);
+export const Fingerprint = ({ size, className }: P) => (
+  <svg {...base(size)} className={className}><path d="M7 19.5c1.2-2 1.8-4.5 1.8-7.5a3.2 3.2 0 0 1 6.4 0c0 1.6-.1 3.1-.4 4.5" /><path d="M4.5 15.5c.5-1.1.8-2.3.8-3.5a6.7 6.7 0 0 1 11.7-4.5" /><path d="M12 12c0 3.2-.7 6-2 8.3M18.6 10.5c.1.5.1 1 .1 1.5 0 2.6-.4 5-1.2 7" /></svg>
 );
 
 /** The Redline mark: a gauge whose needle crosses into the red arc. */
