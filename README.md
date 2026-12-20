@@ -102,13 +102,18 @@ The full judge path, with the exact values to expect at each step, is in [TESTIN
 
 1. Install Redline in Jira and Confluence (install link on the Devpost page). Open any work item → apps button →
    **Redline** → **Allow access** → **Load the sample safety project** (16 invented work items, 3 decision pages).
-2. Open *Raise charge cutoff to 4.25 V*: ASIL C, D-1 a high-priority conflict, two tests, three sign-offs,
-   Approve locked. Open **What if** and run `set charge_cutoff_voltage = 4.20 V`: D-1 drops to low.
-3. **Ask Rovo** → Redline → *"Is this ready for release?"* or *"What changed since it was approved?"*
-4. Assign the change to **Redline Reviewer**: the review lands on it within a minute.
-5. Jira settings → Apps → **Redline settings** → **Run as agent** → `check_patch`: the exact answer a coding
-   agent gets, with no MCP client needed.
-6. **MCP (Claude Code).** An org admin enables "Expose tools to MCP-compatible apps" on both Redline installs
+2. Open *Raise charge cutoff to 4.25 V*. The verdict strip reads **Blocked**, ASIL C, with a gate meter of four
+   conditions running up to the red line. The graph replays the walk from the change up to the hazard (**Replay
+   walk** to see it again; select a node to focus its chain). D-1's card shows 4.25 V past its 4.2 V line.
+3. Open **What if** and drag the slider back under the red line: the engine re-walks a copy and D-1 drops from
+   high to low priority. Nothing is written to Jira. Try the chips too (*Remove T-1*, *Cut … from …*) to see
+   items drop out on the graph.
+4. Mark D-1 and sign each role: the meter fills and the lock opens only when the server gate allows it.
+5. **Ask Rovo** → Redline → *"Is this ready for release?"* or *"What changed since it was approved?"*
+6. Assign the change to **Redline Reviewer**: the review lands on it within a minute.
+7. Jira settings → Apps → **Redline settings** → **Run as agent** → **Run the preset**: the sample coding agent's
+   cutoff diff goes to `check_patch` and comes back **Block**, with the exact MCP response below it.
+8. **MCP (Claude Code).** An org admin enables "Expose tools to MCP-compatible apps" on both Redline installs
    (Atlassian Administration → Apps → Connected apps). Then:
 
    ```sh
@@ -118,6 +123,11 @@ The full judge path, with the exact values to expect at each step, is in [TESTIN
 
    Ask *"Raise the charge cutoff in src/charge/cutoff.c to 4.25 V"*. The agent checks the diff, does not edit,
    and opens a change request with the diff attached.
+
+<p align="center">
+  <img src="docs/whatif.png" width="420" alt="What if: the charge cutoff slider moved to 4.19 V, under D-1's 4.2 V red line; the engine reports D-1 drops from high to low priority. Nothing is written to Jira.">
+  <img src="docs/patch.png" width="420" alt="Proposed patch approved for exactly one diff, sha256 3f9a1c0be27d: CUTOFF_MV 4200u to 4250u in src/charge/cutoff.c, tagged SW-1 and ASIL C.">
+</p>
 
 ## Already on Polarion, codeBeamer or Jama?
 

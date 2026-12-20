@@ -475,7 +475,7 @@ function Patch({ d }: { d: PanelData }) {
       <div className={`binding${bound ? ' binding-bound' : ''}`}>
         {bound ? <Check size={16} /> : <Lock size={16} />}
         <div>
-          <p>{bound ? 'Approved for exactly these lines' : 'Sign-offs and approval cover exactly these lines'}: <code title={`sha256:${p.hash}`}>sha256:{p.hash.slice(0, 12)}…</code>. {bound ? 'A coding agent may apply this diff and nothing else.' : 'Any other diff needs a new review.'}</p>
+          <p>{bound ? 'Approved for exactly these lines' : 'Sign-offs and approval cover exactly these lines'} (<code title={`sha256:${p.hash}`}>sha256:{p.hash.slice(0, 12)}…</code>). {bound ? 'A coding agent may apply this diff and nothing else.' : 'Any other diff needs a new review.'}</p>
           <details className="hash-full"><summary>Full hash</summary><code>sha256:{p.hash}</code></details>
         </div>
       </div>
@@ -510,6 +510,8 @@ function marked(line: string, pair?: string) {
   while (a < line.length && a < pair.length && line[a + 2] === pair[a + 2]) a++;
   let z = 0;
   while (z < line.length - a - 2 && z < pair.length - a - 2 && line[line.length - 1 - z] === pair[pair.length - 1 - z]) z++;
+  while (a > 0 && /\w/.test(line[a + 1])) a--;              // widen to the whole token: 4200u, not just the 0
+  while (z > 0 && /\w/.test(line[line.length - z])) z--;
   const mid = line.slice(a + 2, line.length - z);
   return mid ? <>{line.slice(0, a + 2)}<mark>{mid}</mark>{line.slice(line.length - z)}</> : line;
 }

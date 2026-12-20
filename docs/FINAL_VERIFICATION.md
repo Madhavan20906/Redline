@@ -32,7 +32,7 @@ remote services" and "App is egressing data" (the Redline Reviewer Worker, and f
 
 | Feature | What was done | What it showed |
 | --- | --- | --- |
-| What if (4.9+) | BS-17 panel → What if → `set charge_cutoff_voltage = 4.20 V` → Simulate | "ASIL C → C (unchanged)", "Decision D-1: high → low priority". Nothing written to Jira |
+| What if (4.9+) | BS-17 panel → What if → `set charge_cutoff_voltage = 4.20 V` → Simulate (verified before the 20 Dec UI pass; What if is now a slider and chips over the same resolver) | "ASIL C → C (unchanged)", "Decision D-1: high → low priority". Nothing written to Jira |
 | Setup checklist (4.10+) | Jira settings → Apps → Redline settings | "Setup: 3 of 4 done": roles (sample), safety case in BS, evidence connector done; "Coding agents connected (MCP)" not done, correctly, since no agent has called the tools yet |
 | Run as agent: `check_patch` | sample diff and trace map, project BS | "Firewall: BLOCK. Verdict: CHANGE_REQUEST_REQUIRED. Highest ASIL C"; hunk mapped to BS-11 by symbol `CUTOFF_MV`; goal BS-5, hazard BS-3; tests BS-14, BS-15; D-1 high priority; Teamwork Graph evidence EV-DS-CELL-07 and EV-HIL-0412; 2148 ms |
 | Run as agent: `safety_case_metrics` | project BS | requirements traced 85.7% (6/7), with a test 85.7% (6/7), untraced BS-13, unrated goals 0, high-priority conflicts 1 of 3 change requests (BS-17), incomplete walks 0 |
@@ -40,7 +40,7 @@ remote services" and "App is egressing data" (the Redline Reviewer Worker, and f
 | Teamwork Graph read-back (4.8) | BS-17 panel | "Evidence in Teamwork Graph": EV-DS-CELL-07, EV-HIL-0412 covering BS-11, BS-14, BS-15 |
 | MCP enablement | Atlassian Administration → Connected apps → both Redline rows | "Expose tools to MCP-compatible apps": Enabled on the Jira and the Confluence install |
 | Evidence connector | Atlassian Administration → Connectors | "Redline safety evidence", 4 indexed objects; Rovo Search returns them |
-| Structured decisions, policy line, traceability graph | BS-17 panel | D-1 "Conflict · high priority", D-0 as history; "Sample project (demo) v2 · one person may hold several roles"; BS-3 → BS-5 → BS-7 → BS-9 → BS-11 → BS-14, BS-15 |
+| Structured decisions, policy line, traceability graph | BS-17 panel | D-1 high priority (verified before the 20 Dec UI pass, when the pill read "Conflict · high priority"), D-0 as history; "Sample project (demo) v2 · one person may hold several roles"; BS-3 → BS-5 → BS-7 → BS-9 → BS-11 → BS-14, BS-15 |
 | Rovo `simulate_change` (4.12) | Rovo chat, Redline agent: "What if the charge cutoff on BS-17 stayed at 4.20 V?" | "This is a simulation for BS-17; no changes have been made in Jira." D-1 HIGH → LOW, ASIL C unchanged, sign-offs unchanged |
 | Rovo `safety_case_metrics` (4.12) | "How healthy is the safety case in project BS?" | 85.7% goal traceability and testing, BS-13 orphan and unverified, 1 high-priority conflict (BS-17), demo policy noted. It also called the case "generally healthy"; the prompt now tells it not to grade (4.13) |
 | Rovo skill + readiness | Rovo chat: "Is BS-17 ready for release?" | skill loaded, `validate_release_readiness` called; D-1, BS-14/BS-15 re-runs, missing sign-offs |

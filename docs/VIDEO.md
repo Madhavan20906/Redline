@@ -18,7 +18,8 @@ on the agent being stopped, then show why, who decides, and how the approval hol
 
 ## 1. Cold open: the agent is stopped (0:00–0:20)
 
-**Screen:** Claude Code in `sample-repo`, already typed: `Raise the charge cutoff in src/charge/cutoff.c to
+**Screen:** first 3 s: the Redline panel on the sample change, clicking **Replay walk** so the graph rebuilds hop
+by hop and the red path runs from TSR-1 up to the hazard. Cut to Claude Code in `sample-repo`, already typed: `Raise the charge cutoff in src/charge/cutoff.c to
 4.25 V`. Press Enter. Let `check_patch` run. Hold on **"Firewall: BLOCK. Verdict: CHANGE_REQUEST_REQUIRED.
 Highest ASIL C."** and the agent saying it won't edit.
 
@@ -42,9 +43,10 @@ hazard, tests, decision D-1 high priority, the evidence lines, three sign-offs. 
 
 ## 3. The review is waiting in Jira (0:55–1:45)
 
-**Screen:** open BS-NEW. The Redline panel: ASIL C badge, the traceability graph, D-1 "Conflict · high priority",
-"Evidence in Teamwork Graph", tests with their CI result, the proposed patch, **Approve change** locked with
-its reasons.
+**Screen:** open BS-NEW. The verdict strip: **Blocked**, ASIL C, the gate meter's four segments running up to the
+red line and its closed lock. The graph replays the walk. D-1's card: "High priority: outside the accepted limit"
+with 4.25 V marked past the 4.2 V line. Then "Evidence in Teamwork Graph", tests with their CI result, the
+proposed patch with its sha256 binding line and the changed value highlighted, **Approve change** locked.
 
 **Voice:**
 > In Jira the change request is already linked and reviewed. Every line in this graph is a Jira link Redline
@@ -54,9 +56,10 @@ its reasons.
 
 ## 4. What if (1:45–2:15)
 
-**Screen:** open **What if**, click the `set charge_cutoff_voltage = 4.20 V` chip → Simulate: D-1 high → low.
-Then `unlink TSR-1 FSR-1` (use the chip with the real keys) → ASIL C → unknown, "a traceability loss, not a
-reduction in risk".
+**Screen:** open **What if** (the "Simulation. Nothing is written to Jira" banner is in shot). Drag the
+charge_cutoff_voltage slider slowly left until the thumb crosses under the red line; hold on the engine's answer:
+D-1 high → low. **Reset**, then click the *Cut … from …* chip (real keys): ASIL C → unknown, "a traceability loss,
+not a reduction in risk", and the graph below shows the items dropping out, struck through.
 
 **Voice:**
 > Before anyone edits anything, ask what would happen. Keep 4.20 and the conflict goes away. Cut a link and
@@ -65,8 +68,9 @@ reduction in risk".
 
 ## 5. People decide, the approval holds (2:15–3:05)
 
-**Screen:** mark D-1, sign Owner, Safety engineer, Safety manager (0/3 → 3/3), **Approve** unlocks, click it.
-The approved note: "Bound to patch sha256 …". Cut to Claude Code: `check_patch` with the change key →
+**Screen:** mark D-1, sign Owner, Safety engineer, Safety manager. Scroll back up as the last signature lands: the
+meter's last segment fills, the red line turns green and the lock opens, the verdict reads **Ready to approve**.
+**Approve** unlocks; click it. The patch binding line turns green: "Approved for exactly these lines (sha256 …)". Cut to Claude Code: `check_patch` with the change key →
 **"Firewall: ALLOW. Verdict: APPROVED_PATCH."** Then change one character of the diff → **PATCH_MISMATCH**.
 
 **Voice:**
@@ -79,7 +83,7 @@ roles to Jira groups and need a different person per role.*)
 ## 6. Rovo and the admin view (3:05–3:35)
 
 **Screen:** **Ask Rovo** → Redline: *"Why was BS-NEW approved, and what changed since?"* Then Redline settings →
-**Run as agent** → `safety_case_metrics` (85.7% traced, BS-13 untraced) → `export_evidence` → `verify_evidence`
+**Run as agent** → **Run the preset** (large **Block** verdict over the exact MCP response) → `safety_case_metrics` (85.7% traced, BS-13 untraced) → `export_evidence` → `verify_evidence`
 → "Verdict: VERIFIED".
 
 **Voice:**

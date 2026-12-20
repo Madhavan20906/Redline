@@ -34,12 +34,12 @@ Click **Open …** to go to *Raise charge cutoff to 4.25 V* (sample CR-1) [BS-17
 
 | Section | Expect |
 |---|---|
-| ASIL | **C** |
-| Graph and tree | H-1 *Cell overcharge leads to thermal runaway* → SG-1 → FSR-1 → TSR-1 (changed) → SW-1 `src/charge/cutoff.c` → T-1, T-2 |
-| Decisions | **D-1 "Conflict · high priority"**: the change sets charge_cutoff_voltage to 4.25 V, outside the accepted limit ≤ 4.2 V. D-0 listed as history |
+| Verdict strip | **ASIL C**, **Blocked**, assessment chip (hover for what it binds). Gate meter: Sign-offs 0 of 3, Decisions 0 of 1 marked, Test evidence and Traceability met; segments jump to their section |
+| Graph | Replays the walk from TSR-1 (changed) outward; red path TSR-1 → FSR-1 → SG-1 → H-1 *Cell overcharge leads to thermal runaway*; SW-1 `cutoff.c` → T-1, T-2. Select a node for its card; Esc clears. **List view** folds the text version |
+| Decisions | **D-1 "High priority: outside the accepted limit"**: the change sets charge_cutoff_voltage to 4.25 V, outside the accepted limit ≤ 4.2 V; the gauge marks 4.25 V past the 4.2 V line. D-0 listed as history |
 | Evidence in Teamwork Graph | EV-DS-CELL-07 and EV-HIL-0412, once the connector is connected (step 9) |
 | Tests to re-run | **T-1** and **T-2** with their latest CI/ALM result (not T-3, which sits under the other goal) |
-| Sign-offs | owner, safety engineer, safety manager |
+| Sign-offs | one card each: owner, safety engineer, safety manager |
 | Approve | disabled, with the reasons listed |
 
 Click **Send to Redline review**. **Expect:** a Jira comment with the same sections in the same order, the label
