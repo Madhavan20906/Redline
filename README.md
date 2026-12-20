@@ -100,7 +100,7 @@ prevented the recall.
 
 The full judge path, with the exact values to expect at each step, is in [TESTING.md](TESTING.md).
 
-1. Install Redline in Jira and Confluence (install link on the Devpost page). Open any work item → apps button →
+1. Install Redline in Jira, then connect it to Confluence (one installation for both; install link on the Devpost page). Open any work item → apps button →
    **Redline** → **Allow access** → **Load the sample safety project** (16 invented work items, 3 decision pages).
 2. Open *Raise charge cutoff to 4.25 V*. The verdict strip reads **Blocked**, ASIL C, with a gate meter of four
    conditions running up to the red line. The graph replays the walk from the change up to the hazard (**Replay
@@ -113,7 +113,7 @@ The full judge path, with the exact values to expect at each step, is in [TESTIN
 6. Assign the change to **Redline Reviewer**: the review lands on it within a minute.
 7. Jira settings → Apps → **Redline settings** → **Run as agent** → **Run the preset**: the sample coding agent's
    cutoff diff goes to `check_patch` and comes back **Block**, with the exact MCP response below it.
-8. **MCP (Claude Code).** An org admin enables "Expose tools to MCP-compatible apps" on both Redline installs
+8. **MCP (Claude Code).** An org admin enables "Expose tools to MCP-compatible apps" on the Redline app
    (Atlassian Administration → Apps → Connected apps). Then:
 
    ```sh

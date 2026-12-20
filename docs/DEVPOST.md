@@ -148,7 +148,7 @@ Install link: **[paste the installation link from the developer console]**
 3. **Ask Rovo** → Redline → *"Is this ready for release?"*
 4. Jira settings → Apps → **Redline settings** → **Run as agent** → `check_patch`.
 5. Assign the change to **Redline Reviewer**.
-6. MCP: an admin enables tools on both Redline installs, then `claude` in `sample-repo` and ask *"Raise the charge
+6. MCP: an admin enables tools on the Redline app, then `claude` in `sample-repo` and ask *"Raise the charge
    cutoff in src/charge/cutoff.c to 4.25 V."*
 
 Full steps, with the exact values to expect and a troubleshooting table: TESTING.md in the repository.
@@ -159,7 +159,7 @@ Full steps, with the exact values to expect and a troubleshooting table: TESTING
 
 | Bonus | What is built | Verified live on the demo site | Boundary |
 |---|---|---|---|
-| Best use of Atlassian MCP | 18 MCP tools; diff-level `check_patch`; approval bound to the exact patch; firewall log; Claude Code hook | Tools enabled on both installs; `check_patch` output verified through Run as agent (same function the MCP tool calls) | **[Fill in after your Claude Code run: "Claude Code session verified on <date>", or leave as pending.]** The hook guards Claude Code sessions with this repo's settings only |
+| Best use of Atlassian MCP | 18 MCP tools; diff-level `check_patch`; approval bound to the exact patch; firewall log; Claude Code hook | Tools enabled on the single Jira + Confluence installation. Claude Code session verified on 20 Dec 2026: `check_patch` returned BLOCK, the agent did not edit, `open_change_request` opened BS-22 with the diff, and the BS-22 panel showed the proposed patch and the Block entry | **[Fill in after the live approve → APPROVED_PATCH run, or leave as pending.]** The hook guards Claude Code sessions with this repo's settings only |
 | Rovo / assignable agents | Rovo agent with 14 actions and 3 skills; Redline Reviewer via `rovo:agentConnector` + A2A | Rovo answered "Is BS-17 ready for release?" with a skill and `validate_release_readiness`; Redline Reviewer posted its review on assignment | Asked live in Rovo chat: `simulate_change` and `safety_case_metrics`. `explain_approval` and export/verify are covered by tests and Run as agent |
 | Teamwork Graph | `graph:connector` ingesting an external evidence register, orchestrated re-sync, mirrored deletes; read back during every review | Connected; 4 records accepted, 0 rejected; Rovo Search finds them; BS-17 panel and `check_patch` show EV-DS-CELL-07 and EV-HIL-0412 | The walk itself reads Jira and Confluence over REST |
 

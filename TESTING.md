@@ -16,7 +16,7 @@ are used, with the demo site's keys in brackets (project BS).
 > | *Test evidence … could not be read* | The CI/ALM file in the policy is unreachable. Redline fails closed on purpose. Re-run in a minute. |
 > | Signatures disappeared after an edit | Expected: they are bound to the assessment id, and the edit changed what was reviewed. Sign again. |
 > | Rovo doesn't list the Redline agent | Rovo must be on for the site; open **Ask Rovo → Agents** and search "Redline". |
-> | Claude Code shows no `redline` tools | An org admin must enable "Expose tools to MCP-compatible apps" on **both** Redline installs (Jira and Confluence), then `/mcp` → redline → Authenticate. |
+> | Claude Code shows no `redline` tools | An org admin must enable "Expose tools to MCP-compatible apps" on the Redline app (one installation for Jira and Confluence), then `/mcp` → redline → Authenticate. |
 > | Redline Reviewer didn't comment | Reload the work item after a minute. It answers in the work item, never by signing. |
 
 ## 1. Load the sample (1 min)
@@ -112,8 +112,8 @@ Atlassian Administration → Connectors → Add connector → **Redline safety e
 
 ## 10. MCP for coding agents (3 min)
 
-An org admin enables "Expose tools to MCP-compatible apps" on both Redline rows (Atlassian Administration → Apps →
-Connected apps → View app details). Then:
+An org admin enables "Expose tools to MCP-compatible apps" on the Redline app (Atlassian Administration → Apps →
+Connected apps → Redline → View app details → Tools). Then:
 
 ```sh
 git clone https://github.com/Madhavan20906/Redline && cd Redline/sample-repo
