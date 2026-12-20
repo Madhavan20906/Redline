@@ -259,18 +259,20 @@ atlassian-forge, jira, confluence, rovo, rovo-agents, model-context-protocol, te
 
 Thumbnail (3:2): `docs/gallery/00-thumbnail.png`.
 
-Upload in this order. Every image is a screenshot of the production app on the demo site, or of the real Claude
-Code run, taken on 20 Dec 2026.
+Upload in this order. Every image is a screenshot of the production app on the demo site or of the real Claude
+Code run (20 Dec 2026), or a diagram drawn from the code.
 
 1. `docs/hero.gif`: the walk replays, then What if drags the cutoff under D-1's red line.
-2. `docs/gallery/01-verdict.jpg`: ASIL C, blocked, the gate meter and the walk from hazard down to the tests.
-3. `docs/gallery/02-agent-blocked.jpg`: Claude Code is blocked over MCP and opens change request BS-22 with its diff.
-4. `docs/gallery/03-evidence.jpg`: evidence from the Teamwork Graph, and the tests to re-run.
-5. `docs/gallery/04-reviewer.jpg`: the review Redline Reviewer posted after being assigned the change.
-6. `docs/gallery/05-whatif-cut.jpg`: cutting a link is reported as a traceability loss, not lower risk.
-7. `docs/gallery/06-approved.jpg`: every role signed, approval bound to the exact diff.
-8. `docs/gallery/07-mismatch.jpg`: a one-character edit returns PATCH_MISMATCH, naming the unapproved line.
+2. `docs/gallery/01-verdict.jpg`: ASIL C, blocked, the gate meter.
+3. `docs/agent-loop.png`: the five-step coding-agent loop with the real BS-22 values.
+4. `docs/gallery/02-agent-blocked.jpg`: Claude Code is blocked over MCP and opens change request BS-22 with its diff.
+5. `docs/gallery/07-mismatch.jpg`: a one-character edit returns PATCH_MISMATCH, naming the unapproved line.
+6. `docs/gallery/06-approved.jpg`: every role signed, approval bound to the exact diff.
+7. `docs/gallery/03-evidence.jpg`: evidence from the Teamwork Graph, and the tests to re-run.
+8. `docs/gallery/04-reviewer.jpg`: the review Redline Reviewer posted after being assigned the change.
 9. `docs/gallery/08-rovo.jpg`: Rovo explains why BS-22 was approved and that the approval is still valid.
+10. `docs/gallery/05-whatif-cut.jpg`: cutting a link is reported as a traceability loss, not lower risk.
+11. `docs/architecture.png`: one engine shared by every surface.
 
 ## Links
 
