@@ -484,7 +484,7 @@ The scopes are listed in [`manifest.yml`](manifest.yml), and each one that isn't
 
 ## 📄 License
 
-Released under the [MIT License](LICENSE). © 2026 Madhavan. See also the [privacy policy](PRIVACY.md) and
+Released under the [MIT License](LICENSE). © 2026 Madhavan P. See also the [privacy policy](PRIVACY.md) and
 [terms of use](TERMS.md).
 
 <div align="center">
