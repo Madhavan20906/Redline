@@ -3,7 +3,7 @@
 About 20 minutes. Every step lists what you should see, so you can tell right away if something is off.
 Sample data is invented and labelled as sample everywhere it appears.
 
-**You need:** a Jira + Confluence Cloud site with Rovo. Install Redline in both from the install link on the
+**You need:** a Jira + Confluence Cloud site with Rovo. Install Redline in Jira (and connect Confluence; one installation) from the install link on the
 Devpost page. The sample creates work items in your project, so keys differ: below, sample names (CR-1, SG-1…)
 are used, with the demo site's keys in brackets (project BS).
 
