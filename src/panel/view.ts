@@ -23,7 +23,8 @@ export interface PanelData {
   assessment?: Snapshot;            // what this result decided, with a stable id signatures are tied to
   policy?: { id: string; version: number; name: string; separateRoles: boolean; independent?: Role[] };
   roleMap?: { version: number; by: string; at: string; note?: string } | null;   // null: nobody is mapped, so nobody can sign
-  invalidated?: { signatures: number; approval: boolean; changes: string[] };   // evidence changed since people signed
+  invalidated?: { signatures: number; approval: boolean; changes: string[]; voided?: Signature[] };   // evidence changed since people signed; voided: who, for which role
+  firewall?: { at: string; tool: string; decision: 'ALLOW' | 'BLOCK' | 'REQUIRE_HUMAN_REVIEW' | 'NOT_JUDGED'; verdict: string; by: string; via?: 'runner' }[];   // firewall answers for this change's diff, oldest first
   graphEvidence?: import('../connector/readback').GraphEvidenceResult;          // evidence read back from the Teamwork Graph
 }
 

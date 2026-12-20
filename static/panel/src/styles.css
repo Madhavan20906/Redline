@@ -489,3 +489,8 @@ blockquote::before { content: open-quote; } blockquote::after { content: close-q
 .patch .add mark { background: var(--ds-background-success-bold); color: var(--ds-text-inverse); }
 .hash-full > summary { cursor: pointer; color: var(--ds-text-subtle); margin-top: 4px; }
 .hash-full code { display: block; margin-top: 4px; overflow-wrap: anywhere; }
+
+.fw-log { margin: 8px 0 12px; }
+.fw-log ol { list-style: none; margin: 4px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--ds-border); display: grid; gap: 8px; }
+.fw-log li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 12px; line-height: 16px; color: var(--ds-text-subtle); }
+.fw-log .pill { min-width: 96px; text-align: center; }

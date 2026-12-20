@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Asil, Role, SafetyNode } from '../../../src/engine/model';
 import type { PanelData, Verdict } from '../../../src/panel/view';
 import { gate, impactTree, signoffRows } from '../../../src/panel/view';
+import { ROLE_LABEL } from '../../../src/engine/signoffs';
 import type { Api } from './api';
 import { getApi } from './api';
 import { TraceGraph } from './TraceGraph';
@@ -34,6 +35,8 @@ function AsilBadge({ asil, size = 'md' }: { asil?: Asil; size?: 'sm' | 'md' }) {
 }
 
 type PillTone = 'success' | 'warning' | 'danger' | 'neutral';
+const FW: Record<NonNullable<PanelData['firewall']>[number]['decision'], [PillTone, string]> = {
+  ALLOW: ['success', 'Allow'], BLOCK: ['danger', 'Block'], REQUIRE_HUMAN_REVIEW: ['warning', 'Human review'], NOT_JUDGED: ['neutral', 'Not judged'] };
 const Pill = ({ tone, children }: { tone: PillTone; children: React.ReactNode }) => <span className={`pill pill-${tone}`}>{children}</span>;
 
 function Key({ node, onOpen }: { node: Pick<SafetyNode, 'key'>; onOpen: (k: string) => void }) {
@@ -370,7 +373,8 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
 
       <Section id="sec-signoffs" title="Sign-offs" aside={unknown ? 'manual review' : r.highestAsil ? `required for ${r.highestAsil === 'QM' ? 'QM' : `ASIL ${r.highestAsil}`}` : undefined}>
         {!!d.invalidated?.signatures && (
-          <p className="voided"><Warning size={16} /><span><strong>{plural(d.invalidated.signatures, 'sign-off')} voided.</strong> The safety case changed after {d.invalidated.signatures === 1 ? 'it was' : 'they were'} given, so {d.invalidated.signatures === 1 ? 'that role signs' : 'those roles sign'} again.</span></p>
+          <p className="voided"><Warning size={16} /><span><strong>{plural(d.invalidated.signatures, 'sign-off')} voided.</strong> The safety case changed after {d.invalidated.signatures === 1 ? 'it was' : 'they were'} given, so {d.invalidated.signatures === 1 ? 'that role signs' : 'those roles sign'} again.
+            {!!d.invalidated.voided?.length && <> Voided: {d.invalidated.voided.map((v) => `${ROLE_LABEL[v.role]} (${v.by}, ${when(v.at)})`).join(', ')}.</>}</span></p>
         )}
         <ul className="cards">
           {rows.map((row) => {
@@ -480,6 +484,15 @@ function Patch({ d }: { d: PanelData }) {
         </div>
       </div>
       <p className="meta">Proposed by {p.by}, {when(p.at)}.</p>
+      {!!d.firewall?.length && (
+        <div className="fw-log">
+          <p className="field-label">Firewall answers for this diff</p>
+          <ol>{d.firewall.map((e, i) => (
+            <li key={i}><Pill tone={FW[e.decision][0]}>{FW[e.decision][1]}</Pill>
+              <span><code>{e.tool}</code> · {e.verdict} · {e.by}{e.via === 'runner' ? ' (run from Redline settings)' : ''} · {when(e.at)}</span></li>
+          ))}</ol>
+        </div>
+      )}
       {blocks.map((b) => {
         const tags = nodes.filter((n) => n.files?.includes(b.file));
         return (

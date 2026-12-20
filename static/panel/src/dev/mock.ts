@@ -78,7 +78,10 @@ export function mockApi(): Api {
     d.policy = { id: 'redline-default', version: 2, name: 'Redline default (example)', separateRoles: true, independent: ['safety-engineer', 'safety-manager'] };
     d.roleMap = state === 'no-roles' ? null : { version: 3, by: 'Ada Admin', at: now };
     d.assessment = { id: '9f2c41d07ab3e815' } as PanelData['assessment'];
-    if (state === 'invalidated') d.invalidated = { signatures: 1, approval: false, changes: ['New tests to re-run: T-9.'] };
+    if (state === 'invalidated') d.invalidated = { signatures: 1, approval: false, changes: ['New tests to re-run: T-9.'], voided: [{ role: 'safety-engineer', by: 'Priya Nair', at: '2026-12-17T16:20:00Z' }] };
+    if (state === 'patch' || state === 'patch-approved') d.firewall = [
+      { at: '2026-12-19T09:11:00Z', tool: 'check_patch', decision: 'BLOCK', verdict: 'CHANGE_REQUEST_REQUIRED', by: 'Redline (coding agent)' },
+      ...(state === 'patch-approved' ? [{ at: '2026-12-19T10:02:00Z', tool: 'check_patch', decision: 'ALLOW' as const, verdict: 'APPROVED_PATCH', by: 'Redline (coding agent)' }] : []) ];
     return d;
   }
 

@@ -177,7 +177,25 @@ describe('assessments, invalidation and role separation', () => {
     (db.get('roles:CR') as { version: number }).version = 2;
     const p = await svc.buildPanel(d, 'CR-1');
     expect(p.signatures).toEqual([]);
-    expect(p.invalidated).toEqual({ signatures: 1, approval: false, changes: ['Changed roles v1 → v2.'] });
+    expect(p.invalidated).toEqual({ signatures: 1, approval: false, changes: ['Changed roles v1 → v2.'],
+      voided: [expect.objectContaining({ role: 'owner', by: 'Arjun Mehta' })] });
+  });
+
+  test('panel lists only firewall answers about this change: its approval check or its exact proposed diff', async () => {
+    const { d } = setup();
+    const s = await d.store.review('CR-1');
+    await d.store.saveReview('CR-1', { ...s, proposal: { hash: 'h-ok', files: [], changed: [], by: 'Agent', at: '2026-12-19T09:00:00Z' } });
+    const e = { at: '2026-12-19T09:01:00Z', tool: 'check_patch', verdict: 'CHANGE_REQUEST_REQUIRED', files: [], requirements: [], by: 'Agent', reasons: ['secret detail'] };
+    await d.store.appendFirewall('CR', { ...e, decision: 'BLOCK', patch: 'h-ok' });
+    await d.store.appendFirewall('CR', { ...e, decision: 'ALLOW', verdict: 'APPROVED_PATCH', changeKey: 'CR-1', patch: 'h-ok', via: 'runner' });
+    await d.store.appendFirewall('CR', { ...e, decision: 'BLOCK', patch: 'h-other' });              // another diff
+    await d.store.appendFirewall('CR', { ...e, decision: 'ALLOW', changeKey: 'CR-2', patch: 'h-x' }); // another change
+    const p = await svc.buildPanel(d, 'CR-1');
+    expect(p.firewall).toEqual([
+      { at: e.at, tool: 'check_patch', decision: 'BLOCK', verdict: 'CHANGE_REQUEST_REQUIRED', by: 'Agent' },
+      { at: e.at, tool: 'check_patch', decision: 'ALLOW', verdict: 'APPROVED_PATCH', by: 'Agent', via: 'runner' },
+    ]);
+    expect((await svc.buildPanel(d, 'CR-2')).firewall).toHaveLength(1);
   });
 
   test('signatures record who and which assessment; a changed safety case voids them and the approval', async () => {
@@ -194,7 +212,8 @@ describe('assessments, invalidation and role separation', () => {
     expect(after.assessment!.id).not.toBe(id);
     expect(after.approval).toBeUndefined();
     expect(after.signatures).toEqual([]);
-    expect(after.invalidated).toEqual({ signatures: 3, approval: true, changes: ['New tests to re-run: T-9.'] });
+    expect(after.invalidated).toMatchObject({ signatures: 3, approval: true, changes: ['New tests to re-run: T-9.'] });
+    expect(after.invalidated!.voided!.map((v) => v.role).sort()).toEqual(['owner', 'safety-engineer', 'safety-manager']);
     await expect(svc.approve(d, 'CR-1')).rejects.toThrow(/Waiting for owner, safety engineer and safety manager/);
     await signAll(d, 'CR-1');                                            // re-signing against the new assessment works
     expect((await svc.approve(d, 'CR-1')).approval?.by).toBe('Lena Fischer');

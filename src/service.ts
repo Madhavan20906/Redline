@@ -73,7 +73,10 @@ export async function buildPanel(d: Deps, issueKey: string, saved?: ReviewState)
   const graphEvidence = d.graphEvidence && reviewKeys.length
     ? await d.graphEvidence(reviewKeys).catch((e: Error): GraphEvidenceResult => ({ records: [], checked: 0, connections: 0, error: `Teamwork Graph read failed: ${e.message}` }))
     : undefined;
-  const [s, ob, sample] = await Promise.all([saved ?? d.store.review(issueKey), d.store.onboarding(d.me.accountId), d.store.sample()]);
+  const [s, ob, sample, fw] = await Promise.all([saved ?? d.store.review(issueKey), d.store.onboarding(d.me.accountId), d.store.sample(), d.store.firewall(project)]);
+  // Only answers about this change: checked against its approval, or for the exact diff it proposes.
+  const firewall = fw.filter((e) => e.changeKey === issueKey || (!!s.proposal && e.patch === s.proposal.hash)).slice(-8)
+    .map(({ at, tool, decision, verdict, by, via }) => ({ at, tool, decision, verdict, by, ...(via ? { via } : {}) }));
   const base: PanelData = {
     issueKey, me: d.me,
     onboarding: { show: !ob.dismissed, sampleLoaded: !!sample, sampleChangeKey: sample?.changeKey, reviewSent: !!ob.reviewSent },
@@ -85,17 +88,19 @@ export async function buildPanel(d: Deps, issueKey: string, saved?: ReviewState)
     policy: { id: policy.id, version: policy.version, name: policy.name, separateRoles: policy.separateRoles, independent: policy.independent },
     roleMap: roleMap ? { version: roleMap.version, by: roleMap.by, at: roleMap.at, note: roleMap.note } : null,
     ...(graphEvidence ? { graphEvidence } : {}),
+    ...(firewall.length ? { firewall } : {}),
   };
   const assessment = snapshot(result, requiredRoles(base), { policy: `${policy.id}@${policy.version}`, roles: `v${roleMap?.version ?? 'none'}`, evidence: evidenceKey(evidence), ...(s.proposal ? { patch: s.proposal.hash } : {}) });
   // Only signatures and approvals given against this exact assessment count: changed evidence voids them.
   const valid = s.signatures.filter((x) => x.assessment === assessment.id);
-  const stale = s.signatures.length - valid.length;
+  const voided = s.signatures.filter((x) => x.assessment !== assessment.id);
+  const stale = voided.length;
   const approvalStale = !!s.approval && s.approval.assessment !== assessment.id;
   const changes = s.baseline && s.baseline.id !== assessment.id ? describe(compare(s.baseline, assessment)) : [];
   return {
     ...base, assessment, signatures: valid,
     approval: s.approval && !approvalStale ? s.approval : undefined,
-    ...(stale || approvalStale || changes.length ? { invalidated: { signatures: stale, approval: approvalStale, changes } } : {}),
+    ...(stale || approvalStale || changes.length ? { invalidated: { signatures: stale, approval: approvalStale, changes, ...(stale ? { voided } : {}) } } : {}),
   };
 }
 
