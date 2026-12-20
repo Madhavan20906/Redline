@@ -34,7 +34,10 @@ function useWidth() {
   return [ref, w] as const;
 }
 
-export function TraceGraph({ r, onOpen }: { r: ImpactResult; onOpen: (key: string) => void }) {
+/** ghost: a simulation's before → after drawn on today's graph. Items that drop out, links that are cut, requirements that lose traceability. */
+export interface Ghost { nodes: Set<string>; lost: Set<string>; edges: Set<string> }
+
+export function TraceGraph({ r, onOpen, ghost }: { r: ImpactResult; onOpen: (key: string) => void; ghost?: Ghost }) {
   const [sel, setSel] = useState<string | null>(null);
   const [run, setRun] = useState(0);              // bumping it remounts the canvas, which replays the walk
   const [box, width] = useWidth();
@@ -114,17 +117,17 @@ export function TraceGraph({ r, onOpen }: { r: ImpactResult; onOpen: (key: strin
 
   return (
     <div className="tg" ref={box}>
-      <div className="tg-bar">
+      {ghost ? <p className="meta">On the graph: struck items drop out of this change, dashed links are cut, and an amber tag marks lost traceability.</p> : <div className="tg-bar">
         <span className="tg-legend" aria-hidden="true">
           <span><i className="lg lg-changed" />changed</span><span><i className="lg lg-path" />path to hazard</span><span><i className="lg lg-gap" />gap</span>
         </span>
         <button type="button" className="btn btn-quiet btn-sm" onClick={() => { setSel(null); setRun(run + 1); }}>
           <Refresh size={14} />Replay walk
         </button>
-      </div>
+      </div>}
       {width > 0 && (
         <div className="tg-scroll" role="group" aria-label="Traceability graph, as the walk retrieved it. Select an item to focus its chain.">
-          <div key={run} className={`tg-canvas tg-play${vertical ? ' tg-vertical' : ''}`} style={{ width: layout.width, height: layout.height }}>
+          <div key={run} className={`tg-canvas${ghost ? '' : ' tg-play'}${vertical ? ' tg-vertical' : ''}`} style={{ width: layout.width, height: layout.height }}>
             {layout.labels.map((c) => <span key={c.id} className="tg-col" style={{ left: c.x, top: c.y, width: vertical ? undefined : W }}>{c.label}</span>)}
             <svg className="tg-edges" width={layout.width} height={layout.height} aria-hidden="true">
               {g.edges.map(([a, b]) => {
@@ -132,18 +135,19 @@ export function TraceGraph({ r, onOpen }: { r: ImpactResult; onOpen: (key: strin
                 if (!p || !q) return null;
                 const on = !near || (near.has(a) && near.has(b));
                 const from = Math.min(hopOf.get(a)!, hopOf.get(b)!);
-                return <path key={`${a}>${b}`} d={edgePath(p, q, hopOf.get(b)! < hopOf.get(a)!)} pathLength={1} style={{ '--d': `${from * step}ms`, '--s': `${step}ms` } as React.CSSProperties}
-                  className={`tg-edge${g.up.has(a) && g.up.has(b) ? ' tg-path' : ''}${on ? '' : ' tg-dim'}`} />;
+                return <path key={`${a}>${b}`} d={edgePath(p, q, hopOf.get(b)! < hopOf.get(a)!)} pathLength={ghost ? undefined : 1} style={{ '--d': `${from * step}ms`, '--s': `${step}ms` } as React.CSSProperties}
+                  className={`tg-edge${g.up.has(a) && g.up.has(b) ? ' tg-path' : ''}${on ? '' : ' tg-dim'}${ghost && (ghost.edges.has(`${a}>${b}`) || ghost.nodes.has(a) || ghost.nodes.has(b)) ? ' tg-cut' : ''}`} />;
               })}
             </svg>
             {g.nodes.map((n) => {
               const p = layout.pos.get(n.id)!;
-              const cls = ['tg-node', n.changed && 'tg-changed', n.gap && 'tg-gap', near && !near.has(n.id) && 'tg-dim', sel === n.id && 'tg-sel'].filter(Boolean).join(' ');
+              const cls = ['tg-node', n.changed && 'tg-changed', n.gap && 'tg-gap', ghost?.nodes.has(n.id) && 'tg-ghost', ghost?.lost.has(n.id) && 'tg-lost', near && !near.has(n.id) && 'tg-dim', sel === n.id && 'tg-sel'].filter(Boolean).join(' ');
               return (
                 <button key={n.id} type="button" className={cls} style={{ left: p.x, top: p.y, width: NW, height: H, '--d': `${n.hop * step}ms` } as React.CSSProperties}
                   aria-pressed={sel === n.id} title={n.node.summary} onClick={() => setSel(sel === n.id ? null : n.id)}
-                  aria-label={`${KIND[n.node.kind] ?? n.node.kind} ${n.id}: ${n.node.summary}${n.changed ? '. Linked to the change' : ''}${n.gap ? `. Gap: ${n.gap}` : ''}`}>
+                  aria-label={`${KIND[n.node.kind] ?? n.node.kind} ${n.id}: ${n.node.summary}${n.changed ? '. Linked to the change' : ''}${n.gap ? `. Gap: ${n.gap}` : ''}${ghost?.nodes.has(n.id) ? '. Drops out in the simulation' : ''}${ghost?.lost.has(n.id) ? '. Loses traceability in the simulation' : ''}`}>
                   <span className="tg-key">{n.id}</span>
+                  {ghost?.lost.has(n.id) && <span className="tg-lost-tag">traceability lost</span>}
                   {n.node.kind === 'goal' && n.node.asil && <span className={`tg-asil asil-${n.node.asil}`}>{n.node.asil}</span>}
                   {n.gap && <Warning size={12} className="tg-gap-icon" />}
                   {n.node.kind === 'test' && <span className="tg-sub">{n.node.lastResult ?? 'no result'}</span>}

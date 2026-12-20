@@ -43,7 +43,8 @@ export function Gauge({ l, value, label, children }: { l: Limit; value?: number;
         {children}
       </div>
       <div className="gauge-scale" aria-hidden="true">
-        <span>{fmt(l.lo, l)}</span><span className="gauge-limit">{l.decision} limit {limitText(l)}</span><span>{fmt(l.hi, l)}</span>
+        <span>{fmt(l.lo, l)}</span><span>{fmt(l.hi, l)}</span>
+        <span className="gauge-limit" style={{ left: pct(l.max ?? l.min!, l) }}>{l.decision} limit {limitText(l)}</span>
       </div>
     </div>
   );

@@ -7,8 +7,11 @@ import { getApi } from './api';
 import { TraceGraph } from './TraceGraph';
 import { WhatIf } from './WhatIf';
 import { VerdictStrip } from './Verdict';
+import { Gauge, fmt, limits } from './Gauge';
 import type { PanelSimulation } from '../../../src/engine/simulate';
 
+/** What the engine's priority means, in words a reviewer can act on. */
+const PRIORITY = { high: 'High priority: outside the accepted limit', medium: 'Medium priority: needs a manual check', low: 'Low priority' } as const;
 const EV_TONE = { PASSED: 'pill-success', FAILED: 'pill-danger', STALE: 'pill-warning', MISSING: 'pill-warning', UNAVAILABLE: 'pill-danger' } as const;
 import { Alert, Check, Chevron, Close, External, Info, Lock, Mark, Refresh, Warning } from './icons';
 
@@ -103,7 +106,7 @@ export function App() {
 
   const open = (key: string) => api.current?.openIssue(key);
   const openUrl = (url: string) => api.current?.openUrl(url);
-  const simulate = (edits: string) => api.current!.simulate(edits);
+  const simulate = useCallback((edits: string) => api.current!.simulate(edits), []);   // stable: What if re-simulates when it changes
 
   return (
     <div className="panel">
@@ -234,6 +237,7 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
         : `This change reaches safety goal${goals.length === 1 ? '' : 's'} ${list(goals)}${r.decisions.length ? ` and may conflict with ${r.decisions.length === 1 ? 'a past decision' : `${r.decisions.length} past decisions`}` : ''}.`;
 
   const tree = impactTree(r);
+  const lims = limits(r);
   const sign = (role: Role, label: string) => act(`sign-${role}`, (a) => a.sign(role), `Signed off as ${label.toLowerCase()}.`, 'Couldn\'t record your sign-off.');
   const setVerdict = (id: string, v: Verdict) => act(`verdict-${id}`, (a) => a.verdict(id, v), v === 'conflict' ? `${id} marked as a conflict.` : `${id} marked as not a conflict.`, 'Couldn\'t save your answer.');
 
@@ -298,20 +302,24 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
               <div className="decision-head">
                 <span className="mono-sm">{decisionRef(x.title)}{x.date && ` · ${monthYear.format(new Date(x.date))}`}</span>
                 {v ? <Pill tone={v.verdict === 'conflict' ? 'warning' : 'neutral'}>{v.verdict === 'conflict' ? 'Conflict confirmed' : 'Not a conflict'}</Pill>
-                  : x.priority === 'high' ? <Pill tone="danger">Conflict · high priority</Pill>
-                    : <Pill tone={x.priority === 'medium' ? 'warning' : 'neutral'}>May conflict · {x.priority ?? 'low'} priority</Pill>}
+                  : <Pill tone={x.priority === 'high' ? 'danger' : x.priority === 'medium' ? 'warning' : 'neutral'}>{PRIORITY[x.priority ?? 'low']}</Pill>}
               </div>
               <p className="decision-title">{x.title.replace(/^\S+\s/, '')}</p>
               {x.excerpt && <blockquote>{x.excerpt}</blockquote>}
               {x.reason && <p className={x.priority === 'high' ? 'decision-reason decision-reason-high' : 'decision-reason'}>{x.reason}</p>}
-              {v && <p className="meta">Marked by {v.by}, {whenShort(v.at)}</p>}
+              {(() => { const l = lims.find((m) => m.title === x.title); return l && l.proposed !== undefined && <Gauge l={l} value={l.proposed} label={`change: ${fmt(l.proposed, l)}`} />; })()}
+              {v && <p className="meta">Marked by {v.by}, {whenShort(v.at)}.{approved ? '' : ' You can change the answer until the change is approved.'}</p>}
               <div className="decision-actions">
-                {!approved && (['conflict', 'no-conflict'] as Verdict[]).map((opt) => (
-                  <button key={opt} type="button" className="btn btn-sm" aria-pressed={v?.verdict === opt}
-                    disabled={!!busy} aria-busy={busy === `verdict-${x.id}`} onClick={() => setVerdict(x.id, opt)}>
-                    {opt === 'conflict' ? 'Confirm conflict' : 'Not a conflict'}
-                  </button>
-                ))}
+                {!approved && (
+                  <div className="seg-ctl" role="group" aria-label={`Your answer for ${decisionRef(x.title)}`}>
+                    {(['conflict', 'no-conflict'] as Verdict[]).map((opt) => (
+                      <button key={opt} type="button" className="btn btn-sm" aria-pressed={v?.verdict === opt}
+                        disabled={!!busy} aria-busy={busy === `verdict-${x.id}`} onClick={() => setVerdict(x.id, opt)}>
+                        {v?.verdict === opt && <Check size={13} />}{opt === 'conflict' ? 'Confirm conflict' : 'Not a conflict'}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {x.url && <button type="button" className="btn btn-link btn-sm push" onClick={() => openUrl(x.url!)}>Open page<External size={13} /></button>}
               </div>
             </article>
@@ -416,10 +424,7 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
 
       {r.relevance !== 'not-in-safety-case' && (
         <Section title="What if" open={false} aside="simulate before you change it">
-          <WhatIf simulate={simulate} open={open} hints={{
-            goal: r.goals[0]?.key, test: r.reverify[0]?.key, req: r.start[0]?.key,
-            up: r.links?.find(([u, l]) => l === r.start[0]?.key)?.[0],
-          }} />
+          <WhatIf r={r} simulate={simulate} open={open} />
         </Section>
       )}
 
