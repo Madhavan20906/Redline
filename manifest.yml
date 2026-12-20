@@ -551,4 +551,10 @@ app:
       - safety-case
   runtime:
     name: nodejs24.x
+  # One installation for both products, so the panel (Jira) and the MCP tools (served via either) share storage.
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
   id: ari:cloud:ecosystem::app/9a7ea354-1082-49ae-a844-01643cbc58d4
