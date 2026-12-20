@@ -20,7 +20,8 @@ hazard it protects against, and shows who has to sign. Coding agents included.
 
 <br>
 
-<img src="docs/panel.png" width="680" alt="Redline panel on a Jira work item: ASIL C, blocked until 3 sign-offs, the path from hazard to code, decision D-1 flagged as a conflict, two tests to re-run">
+<img src="docs/hero.gif" width="620" alt="Redline panel, animated: blocked at ASIL C, the walk replays from the change up to hazard H-1, then What if drags the charge cutoff under decision D-1's red line and the engine re-walks a copy: D-1 drops from high to low priority, nothing written to Jira.">
+<br><sub>The panel on the invented sample: the walk replays, then <b>What if</b> drags the cutoff under the red line.</sub>
 
 </div>
 

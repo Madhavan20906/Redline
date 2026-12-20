@@ -22,7 +22,9 @@ breaks, and keeps **Approve** locked until the right people have signed that exa
 guards AI coding agents: asked to edit ASIL C code, Claude Code is blocked, opens a change request with its diff,
 and may apply only the diff people approved.
 
-**[Hero GIF: the first 20 seconds of the video, Claude Code blocked on cutoff.c. Record it yourself; see docs/VIDEO.md.]**
+![Redline panel: the walk replays from the change up to the hazard, then What if drags the cutoff under D-1's red line and the engine re-walks a copy: D-1 drops from high to low priority.](https://raw.githubusercontent.com/Madhavan20906/Redline/main/docs/hero.gif)
+
+_The panel on the invented sample, recorded from the panel's preview harness (same UI and engine). Upload `docs/hero.gif` as the Devpost gallery image._
 
 ---
 
