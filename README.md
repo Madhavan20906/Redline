@@ -285,15 +285,22 @@ A safety tool has to show its work. This is what backs Redline's answers, all re
 
 | Check | Result |
 |---|---|
-| **Test suite** | **398 tests in 24 suites**, run in CI on every push. Coverage of every file the tests load: **93.1% statements, 82.0% branches**, with thresholds enforced. Not loaded, so not counted: the Forge wiring in `src/index.ts` and `src/atlassian.ts`, and the React panel, which is checked in a browser. |
+| **Test suite** | **399 tests in 24 suites**, run in CI on every push. Coverage of every file the tests load: **93.2% statements, 82.1% branches**, with thresholds enforced. Not loaded, so not counted: the Forge wiring in `src/index.ts` and `src/atlassian.ts`, and the React panel, which is checked in a browser. |
 | **Independent oracle** | **450 of 450** reviews on generated safety cases (60 to 1,500 items, with cycles, orphans and skip-level links) match a separately written implementation. Engine time is under 0.5 ms per review, in memory. |
 | **Every single-link break** | The sample's 13 links are deleted one at a time: **14 of 14** cases (13 broken, plus the intact one) match the oracle exactly. |
 | **Invariants under adversarial input** | 40 hostile graphs (cycles, self-links, dangling links, unrated goals, contradictory data). Every review terminates, reports broken traceability, blocks when it should, and replays to the same assessment id. What-if equals editing an independent copy. |
 | **Mutation testing** | `scripts/mutate.mjs` injects **32 deliberate bugs** into the safety logic. The suite catches **32 of 32**. |
 
-**Verified live on the production app** (20 Dec 2026, version 4.24.0, one Jira + Confluence installation). Later
-versions hash more of each review, so approvals given on 4.24.0, BS-22 included, no longer
-count. A patch proposed on 4.24.0 needs a new change request:
+**Verified live on the current version** (21 Dec 2026, version 4.26.0, one Jira + Confluence installation):
+
+| Flow | Observed |
+|---|---|
+| Jira panel | ASIL C, **Blocked**, with the stale test shown as "Out of date" and blocking until someone accepts a re-run. |
+| Rovo chat | Asked if the change is ready for release, Rovo listed the same blockers and the same assessment id as the panel. |
+| Redline Reviewer | Assigned the change. The review was posted within a minute, and Jira marks the session **Finished**. |
+
+**The full agent loop, verified live on 4.24.0** (20 Dec 2026). Later versions hash more of each review, so approvals
+given on 4.24.0, BS-22 included, no longer count. A patch proposed on 4.24.0 needs a new change request:
 
 | Flow | Observed |
 |---|---|
@@ -406,7 +413,7 @@ with Jira, Confluence and Rovo.
 ```sh
 npm ci && npm --prefix static/panel ci
 
-npm test                    # 398 tests with coverage (thresholds enforced)
+npm test                    # 399 tests with coverage (thresholds enforced)
 npm run typecheck           # backend; the panel: npx tsc -p static/panel
 npm run evidence            # oracle + invariants summary → docs/EVIDENCE.md
 node scripts/mutate.mjs     # 32 injected bugs → docs/MUTATION.md

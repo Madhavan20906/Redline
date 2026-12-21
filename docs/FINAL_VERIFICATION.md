@@ -8,7 +8,7 @@ Jira and Confluence). Sample project `BS`, invented data. Latest update: 21 Dec 
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Unit, integration, invariant and case-study tests | `npx jest --ci --runInBand --coverage` | 24 suites, 398 passed; 93.13% statements, 82.04% branches over every `src` file the tests load. `src/index.ts` and `src/atlassian.ts` (Forge wiring) are not loaded by the tests |
+| Unit, integration, invariant and case-study tests | `npx jest --ci --runInBand --coverage` | 24 suites, 399 passed; 93.17% statements, 82.11% branches over every `src` file the tests load. `src/index.ts` and `src/atlassian.ts` (Forge wiring) are not loaded by the tests |
 | Type check (backend) | `npx tsc --noEmit -p .` | clean |
 | Type check (panel) | `npx tsc --noEmit -p static/panel` | clean |
 | Panel build | `npm --prefix static/panel run build` | built |
@@ -22,11 +22,24 @@ Jira and Confluence). Sample project `BS`, invented data. Latest update: 21 Dec 
 
 | What | Version | How |
 | --- | --- | --- |
-| Forge app, production | 4.25.0 (21 Dec); 4.24.0 (20 Dec) | `forge deploy -e production` |
-| Redline Reviewer Worker (Cloudflare) | git 9818de4 (20 Dec) | `wrangler deploy`; `GET /health` returns the deployed commit |
+| Forge app, production | **4.26.0** (21 Dec); before it 4.25.0 (21 Dec) and 4.24.0 (20 Dec) | `forge deploy -e production` |
+| Redline Reviewer Worker (Cloudflare) | git cfd34ff (21 Dec) | `wrangler deploy`; `GET /health` returns the deployed commit |
 
 `forge eligibility -e production` reports the app is not eligible for the Runs on Atlassian program: "App is using
 remote services" and "App is egressing data" (the Redline Reviewer Worker, and fetching CI/ALM and evidence files).
+
+## Verified on the live site, version 4.26.0 (21 Dec 2026)
+
+| Feature | What it showed |
+| --- | --- |
+| BS-17 panel | the trace graph now shows the state the gate uses: BS-14 "Passed", BS-15 "Out of date"; gate "1 not current" |
+| Rovo chat, Redline agent | "Is BS-17 ready for release? List what blocks approval." → BLOCKED, assessment 6e67f9b0486f78ec (the panel's id); blockers: three sign-offs, D-1 not reviewed, BS-15 has no result that counts; "Before Release": a fresh result for BS-15 |
+| Redline Reviewer (Worker cfd34ff) | assigned BS-17: review comment posted within a minute, and the Jira session shows "Finished" |
+| Redline Reviewer in Rovo chat | "What does BS-17 affect?" → answered with the review summary |
+
+**Found and fixed here:** until 21 Dec the Reviewer posted its comment, but its chat session ended in "Something went
+wrong". It answered with an A2A task that was already completed, which Rovo rejects. It now answers with an A2A
+message (`src/remote/a2a.ts`, with a test).
 
 ## Verified on the live site, version 4.25.0 (21 Dec 2026)
 
@@ -59,8 +72,8 @@ remote services" and "App is egressing data" (the Redline Reviewer Worker, and f
 
 ## Not verified yet
 
-- **On 4.25.0, live:** a new change request signed through to `APPROVED_PATCH`, accepting a re-run, saving test
-  sources, and Rovo chat. They are covered by tests or the dev server, not by a live run.
+- **On 4.25.0 or later, live:** a new change request signed through to `APPROVED_PATCH`, accepting a re-run, and
+  saving test sources. They are covered by tests or the dev server, not by a live run.
 - **A fresh install on a second site** with Jira and Confluence, from the link to a loaded sample.
 - **Separation of duties with three real people:** the demo site has one human account, so the strict default
   policy is verified by tests; the sample project runs the labelled demo policy.

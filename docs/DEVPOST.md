@@ -42,7 +42,7 @@ Know when a change crosses the line. Redline gates ISO 26262 safety changes in J
 
 | Criterion | What a judge can check |
 |---|---|
-| **Technological implementation** | A deterministic engine with no hardcoded path: edit any link, test or ASIL on the sample and the result changes. 398 tests, 450 of 450 reviews matching an independent oracle, 32 of 32 planted bugs caught. Every Forge call runs as the signed-in user. |
+| **Technological implementation** | A deterministic engine with no hardcoded path: edit any link, test or ASIL on the sample and the result changes. 399 tests, 450 of 450 reviews matching an independent oracle, 32 of 32 planted bugs caught. Every Forge call runs as the signed-in user. |
 | **Design** | One product across four surfaces: a Jira panel with a verdict strip and gate meter, a walk you can replay, a What-if slider against the decision's red line, sign-off cards, an admin page with a setup checklist and Run as agent, Rovo chat, an assignable agent, and MCP tools. |
 | **Potential impact** | ISO 26262 makes an impact analysis a condition of approving a safety change. Walking the sample change by hand means opening 9 pages; Redline walks it in one click, in under 0.5 ms of engine time, and binds the approval to the exact diff. |
 | **Innovation** | A safety case that acts as a firewall for AI coding agents: the agent is blocked, opens a change request with its diff, and may apply only the diff people approved. A one-character edit is refused. |
@@ -115,7 +115,7 @@ as "not in the safety case".
   anything; Rovo and agents read the result out.
 - **Redline Reviewer** speaks A2A 1.0 to a Cloudflare Worker that verifies the Forge invocation token and runs the
   same engine over Jira REST. No LLM, nothing stored.
-- **Verification, not just tests:** 398 Jest tests (93.1% of statements in every file they load); an independent oracle that agrees on 450 of
+- **Verification, not just tests:** 399 Jest tests (93.2% of statements in every file they load); an independent oracle that agrees on 450 of
   450 generated reviews up to 1,500 items; 12 invariants checked on 40 adversarial graphs (cycles, dangling
   links, unrated goals, contradictory data), including that the simulator equals editing an independent copy of
   the graph; and a mutation harness that injects 32 bugs into the safety logic, all caught. GitHub Actions runs the
@@ -368,8 +368,9 @@ atlassian-forge, jira, confluence, rovo, rovo-agents, model-context-protocol, te
 
 Thumbnail (3:2): `docs/gallery/00-thumbnail.png`.
 
-Upload in this order. The app images are screenshots of the production app on the demo site (20 Dec 2026), some
-cropped with step badges added. `02-agent-blocked.jpg` is the text of the real Claude Code run, re-rendered so it is
+Upload in this order. The app images are screenshots of the production app on the demo site, cropped. The
+thumbnail, `01`, `03`, `04` and `08` are from 21 Dec 2026 (4.26.0). `05`, `06`, `07` and the BS-22 run are from
+20 Dec 2026 (4.24.0). `02-agent-blocked.jpg` is the text of the real Claude Code run, re-rendered so it is
 readable. The rest are diagrams drawn from the code.
 
 1. `docs/hero.gif`: the walk replays, then What if drags the cutoff under D-1's red line.
@@ -380,7 +381,7 @@ readable. The rest are diagrams drawn from the code.
 6. `docs/gallery/06-approved.jpg`: every role signed, approval bound to the exact diff.
 7. `docs/gallery/03-evidence.jpg`: evidence from the Teamwork Graph, and the tests to re-run.
 8. `docs/gallery/04-reviewer.jpg`: the review Redline Reviewer posted after being assigned the change.
-9. `docs/gallery/08-rovo.jpg`: Rovo explains why BS-22 was approved and that the approval is still valid.
+9. `docs/gallery/08-rovo.jpg`: asked if BS-17 can be released, Rovo lists what blocks it.
 10. `docs/gallery/05-whatif-cut.jpg`: cutting a link is reported as a traceability loss, not lower risk.
 11. `docs/architecture.png`: one engine shared by every surface.
 

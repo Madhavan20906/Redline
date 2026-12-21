@@ -8,8 +8,9 @@ The narration below is what the video says. It still describes the current versi
 | In the video | In the current version |
 |---|---|
 | "One result is over a year old, so it doesn't count" | It also blocks approval until someone clicks **Accept: re-run before release**, by name |
-| "Three hundred tests, every planted bug caught" | 398 tests, and 32 of 32 planted bugs caught |
+| "Three hundred tests, every planted bug caught" | 399 tests, and 32 of 32 planted bugs caught |
 | BS-22 is approved and "still valid" | True when recorded. Newer versions hash more of each review, so that approval no longer counts and the patch needs a new change request |
+| Rovo's session with Redline Reviewer | The review comment was posted, but its chat session showed an error. Fixed on 21 Dec 2026 |
 | Gate meter shows Test evidence "no failures" | The same change now shows "1 not current" |
 
 To replay the agent run, follow [TESTING.md](../TESTING.md), step 10. The agent really edits

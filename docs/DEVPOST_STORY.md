@@ -120,7 +120,7 @@ changed since?"*, and it answers from the engine, not from the model's guess: wh
 approval was granted against, who signed which role, and every Jira edit since. Its prompt forbids it to decide
 impact itself, to call a change "safe", or to claim it can sign.
 
-![Rovo explains why BS-22 was approved, and confirms the approval is still valid](https://raw.githubusercontent.com/Madhavan20906/Redline/main/docs/gallery/08-rovo.jpg)
+![Asked if BS-17 can be released, Rovo lists what blocks it: sign-offs, decision D-1 and a stale test](https://raw.githubusercontent.com/Madhavan20906/Redline/main/docs/gallery/08-rovo.jpg)
 
 ### 👤 Redline Reviewer: assign it work like a teammate
 
@@ -248,7 +248,7 @@ canonical JSON, and verify offline.
 
 A safety tool has to show its work, so I tested Redline the way safety software is tested:
 
-- **398 tests in 24 suites**, 93.1% statement and 82.0% branch coverage of every file the tests load (the Forge wiring
+- **399 tests in 24 suites**, 93.2% statement and 82.1% branch coverage of every file the tests load (the Forge wiring
   files and the React panel aren't), with thresholds enforced in CI.
 - **An independent oracle.** A second implementation of the walk, written separately, agrees with the engine
   on **450 of 450** generated safety cases from 60 to 1,500 items, with cycles, orphans and skip-level links.
