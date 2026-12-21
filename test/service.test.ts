@@ -342,6 +342,11 @@ test('a sample load that failed half-way carries on without duplicates', async (
   expect(made).toHaveLength(SAMPLE_ITEMS.length);
   expect(new Set(made).size).toBe(made.length);
   d.exists = async () => false;                                       // someone deleted the sample: it can be loaded again
+  d.writer.issueType = async () => ({ id: 'sub', subtask: true });      // opened from a sub-task: the items still get a normal type
+  d.writer.issueTypeId = async () => 'task';
+  const types = new Set<unknown>(), createAny = d.writer.createIssue;
+  d.writer.createIssue = async (f) => { types.add(f.issuetype); return createAny(f); };
   await svc.loadSample(d, 'CR-1', 'BMS');
+  expect([...types]).toEqual([{ id: 'task' }]);
   expect(calls.filter((c) => c.startsWith('create '))).toHaveLength(SAMPLE_ITEMS.length * 2);
 });

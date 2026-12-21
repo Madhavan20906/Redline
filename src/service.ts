@@ -317,14 +317,19 @@ export async function loadSample(d: Deps, issueKey: string, projectKey: string):
     const reused = new Set<string>();
     // Search lags a little behind writes, so items this load just made come from the saved progress instead.
     const left = (await d.writer.sampleIssues()).filter((f) => f.project === projectKey);
+    const progress = prior?.projectKey === projectKey ? prior.keys : {};
+    const alive = new Set((await Promise.all(Object.values(progress).map(async (k) => (!d.exists || await d.exists(k)) ? k : ''))).filter(Boolean));
+    const found = (it: { ref: string; summary: string }) => (alive.has(progress[it.ref]) ? progress[it.ref] : left.find((f) => f.summary === it.summary)?.key);
+    const missing = SAMPLE_ITEMS.filter((it) => { const old = found(it); if (old) { reused.add(old); keys[it.ref] = old; } return !old; });
     let issuetype: { id: string } | undefined;
-    for (const it of SAMPLE_ITEMS) {   // sequential: keeps keys in reading order (H-1 first)
-      const saved = prior?.projectKey === projectKey ? prior.keys[it.ref] : undefined;
-      const old = saved && (!d.exists || await d.exists(saved)) ? saved : left.find((f) => f.summary === it.summary)?.key;
-      if (old) { reused.add(old); keys[it.ref] = old; continue; }
-      if (!issuetype) { const t = await d.writer.issueType(issueKey); issuetype = { id: t.subtask ? await d.writer.issueTypeId(projectKey) : t.id }; }
-      keys[it.ref] = await d.writer.createIssue({ project: { key: projectKey }, issuetype, summary: it.summary, labels: sampleLabels(it), description: sampleDescription(it) });
-      await d.store.saveSampleProgress({ projectKey, keys: { ...(prior?.projectKey === projectKey ? prior.keys : {}), ...keys } });
+    if (missing.length) { const t = await d.writer.issueType(issueKey); issuetype = { id: t.subtask ? await d.writer.issueTypeId(projectKey) : t.id }; }
+    for (let i = 0; i < missing.length; i += 4) {   // four at a time: one by one took 11 of the 25 seconds Forge allows
+      const made = await Promise.allSettled(missing.slice(i, i + 4).map(async (it) => {
+        keys[it.ref] = await d.writer.createIssue({ project: { key: projectKey }, issuetype, summary: it.summary, labels: sampleLabels(it), description: sampleDescription(it) });
+      }));
+      await d.store.saveSampleProgress({ projectKey, keys: { ...progress, ...keys } });
+      const failed = made.find((m) => m.status === 'rejected');
+      if (failed) throw failed.reason;             // what was made is saved, so the next try carries on from here
     }
     await Promise.all(SAMPLE_ITEMS.map(async (it) => {
       const from = keys[it.ref];

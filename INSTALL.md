@@ -5,7 +5,8 @@
 You need a site with **Jira and Confluence** (Rovo for the agent). It is one installation: **connect both**. The
 sample writes its decision pages to Confluence, so a Jira-only install cannot load it.
 
-1. Open the link above, pick your site, approve the install for Jira, **and connect Confluence on the same screen**.
+1. Open the link above, click **Get app**, pick your site and **tick Confluence** (it is unticked by default), then
+   **Install**. Installed without it? Open the link again, tick Confluence and install: it is added to the same installation.
 2. Open any work item → apps button next to the title → **Redline** → **Allow access** → **Load the sample safety
    project**.
 3. Open *Raise charge cutoff to 4.25 V*: ASIL C, Blocked, Approve locked.

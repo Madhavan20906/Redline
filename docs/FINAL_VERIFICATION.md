@@ -22,18 +22,37 @@ Jira and Confluence). Sample project `BS`, invented data. Latest update: 21 Dec 
 
 | What | Version | How |
 | --- | --- | --- |
-| Forge app, production | **4.27.0** (21 Dec), which only corrects the wording of one Rovo skill; before it 4.26.0 (21 Dec), 4.25.0 (21 Dec) and 4.24.0 (20 Dec) | `forge deploy -e production` |
+| Forge app, production | **4.28.0** (21 Dec), which loads the sample faster; before it 4.27.0 (21 Dec, wording of one Rovo skill), 4.26.0 (21 Dec), 4.25.0 (21 Dec) and 4.24.0 (20 Dec) | `forge deploy -e production` |
 | Redline Reviewer Worker (Cloudflare) | git cfd34ff (21 Dec) | `wrangler deploy`; `GET /health` returns the deployed commit |
 
 `forge eligibility -e production` reports the app is not eligible for the Runs on Atlassian program: "App is using
 remote services" and "App is egressing data" (the Redline Reviewer Worker, and fetching CI/ALM and evidence files).
+
+## Verified live, version 4.28.0 (21 Dec 2026), on a second site
+
+| Feature | What it showed |
+| --- | --- |
+| Install link | opened from INSTALL.md; the site already had Redline for Jira only, so Confluence was ticked and added to the same installation. Confluence is unticked by default; the install guide now says so |
+| Sample load in a new, empty project | 16 work items, 13 links and the decision pages in under 11 s (about 21 s on 4.27.0, close to Forge's 25 s limit) |
+| Sample change RS-16 | ASIL C, Blocked, D-1 high priority, one test out of date, demo policy |
+| Loading again after the sample project was deleted | the panel offers the load again, and it works |
+
+## Agent loop on 4.27.0, demo site (21 Dec 2026)
+
+A real Claude Code session asked for the 4.25 V edit. `check_patch` returned BLOCK, CHANGE_REQUEST_REQUIRED; it opened
+**BS-23** with the diff (`sha256 e59ab850…`) and did not edit the file. BS-23's panel shows the diff, the Block entries and
+every blocker. It is waiting for a person to sign.
+
+**Found and fixed here:** in that session the guard hook could not start, because Claude Code found no Git Bash and the
+hook relied on a shell to expand its path. It failed safe (every shell command was blocked). It now starts without a shell;
+a second real session could read the traced file and was refused the edit, with the instructions.
 
 ## Verified on the live site, version 4.27.0 (21 Dec 2026)
 
 | Feature | What it showed |
 | --- | --- |
 | BS-17 panel | ASIL C, Blocked, "1 not current"; BS-14 "Passed", BS-15 "Out of date" |
-| Redline settings, test results | on a second site with an empty project: saved a JUnit source (policy version 3 → 4), reloaded the page and it was still there, then removed it (version 5) |
+| Redline settings, test results | on a second site: saved a JUnit source (policy version 3 → 4), reloaded the page and it was still there, then removed it (version 5) |
 
 ## Verified on the live site, version 4.26.0 (21 Dec 2026)
 
@@ -81,7 +100,8 @@ message (`src/remote/a2a.ts`, with a test).
 
 - **On 4.25.0 or later, live:** a new change request signed through to `APPROVED_PATCH`, and
   accepting a re-run. They are covered by tests or the dev server, not by a live run.
-- **A fresh install on a second site** with Jira and Confluence, from the link to a loaded sample.
+- **A first install on a site that never had Redline.** The second site already had it for Jira, so the first-time
+  consent screen and the creation of the Redline Confluence space were not exercised there on this version.
 - **Separation of duties with three real people:** the demo site has one human account, so the strict default
   policy is verified by tests; the sample project runs the labelled demo policy.
 
