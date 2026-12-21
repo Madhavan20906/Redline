@@ -22,7 +22,7 @@ Jira and Confluence). Sample project `BS`, invented data. Latest update: 21 Dec 
 
 | What | Version | How |
 | --- | --- | --- |
-| Forge app, production | **4.28.0** (21 Dec), which loads the sample faster; before it 4.27.0 (21 Dec, wording of one Rovo skill), 4.26.0 (21 Dec), 4.25.0 (21 Dec) and 4.24.0 (20 Dec) | `forge deploy -e production` |
+| Forge app, production | **4.29.0** (21 Dec), which corrects one sentence on the settings page; before it 4.28.0 (21 Dec, faster sample load), 4.27.0 (21 Dec, wording of one Rovo skill), 4.26.0 (21 Dec), 4.25.0 (21 Dec) and 4.24.0 (20 Dec) | `forge deploy -e production` |
 | Redline Reviewer Worker (Cloudflare) | git cfd34ff (21 Dec) | `wrangler deploy`; `GET /health` returns the deployed commit |
 
 `forge eligibility -e production` reports the app is not eligible for the Runs on Atlassian program: "App is using
@@ -32,7 +32,11 @@ remote services" and "App is egressing data" (the Redline Reviewer Worker, and f
 
 | Feature | What it showed |
 | --- | --- |
-| Install link | opened from INSTALL.md; the site already had Redline for Jira only, so Confluence was ticked and added to the same installation. Confluence is unticked by default; the install guide now says so |
+| First-time install | Redline was uninstalled from the site, then installed again from the INSTALL.md link with Confluence ticked: a new installation for Jira and Confluence. Confluence is unticked by default; the install guide now says so |
+| Welcome panel on the new installation | "Load the sample safety project" worked; Send to Redline review posted its comment and report link; Approve stayed locked |
+| What if on RS-16 | cutoff dragged to 4.165 V: "Decision D-1: high → low priority", ASIL C unchanged |
+| Run as agent, preset | REQUIRE_HUMAN_REVIEW, not BLOCK, because this site also holds an older sample in project KAN that names the same file. See the known limit below |
+| Settings page | said "nobody can sign" for a sample project where the loader can; the sentence is corrected in 4.29.0 and checked live |
 | Sample load in a new, empty project | 16 work items, 13 links and the decision pages in under 11 s (about 21 s on 4.27.0, close to Forge's 25 s limit) |
 | Sample change RS-16 | ASIL C, Blocked, D-1 high priority, one test out of date, demo policy |
 | Loading again after the sample project was deleted | the panel offers the load again, and it works |
@@ -41,7 +45,12 @@ remote services" and "App is egressing data" (the Redline Reviewer Worker, and f
 
 A real Claude Code session asked for the 4.25 V edit. `check_patch` returned BLOCK, CHANGE_REQUEST_REQUIRED; it opened
 **BS-23** with the diff (`sha256 e59ab850…`) and did not edit the file. BS-23's panel shows the diff, the Block entries and
-every blocker. It is waiting for a person to sign.
+every blocker. The user then marked D-1, accepted the re-run of BS-15, signed all three roles and approved.
+
+**On 4.28.0, after that approval:** Claude Code called `check_patch` with changeKey BS-23. The exact diff returned ALLOW,
+APPROVED_PATCH; the same diff with 4250u changed to 4251u returned BLOCK, PATCH_MISMATCH. Rovo, asked before the approval
+whether BS-23 was ready, gave the panel's assessment (06bc0f830d52e583) and the same blockers. Redline Reviewer, assigned
+BS-17, posted its review and its session ended "Finished".
 
 **Found and fixed here:** in that session the guard hook could not start, because Claude Code found no Git Bash and the
 hook relied on a shell to expand its path. It failed safe (every shell command was blocked). It now starts without a shell;
@@ -98,11 +107,15 @@ message (`src/remote/a2a.ts`, with a test).
 
 ## Not verified yet
 
-- **On 4.25.0 or later, live:** a new change request signed through to `APPROVED_PATCH`, and
-  accepting a re-run. They are covered by tests or the dev server, not by a live run.
-- **A first install on a site that never had Redline.** The second site already had it for Jira, so the first-time
-  consent screen and the creation of the Redline Confluence space were not exercised there on this version.
+- **A site that never had Redline at all.** The first-time install above was on a site it had been removed from, whose
+  Redline Confluence space already existed, so creating that space was not exercised on this version.
 - **Separation of duties with three real people:** the demo site has one human account, so the strict default
   policy is verified by tests; the sample project runs the labelled demo policy.
+
+## Known limit
+
+When one diff matches work items in two projects, `check_patch` uses the first project's policy and test sources to
+describe the tests, so a test can read "passed" there and "stale" in its own panel. The diff is still not allowed: only an
+approved change request gives ALLOW, and approval uses the policy of the change's own project.
 
 Redline is a review aid. None of this is an ISO 26262 certification or tool qualification.

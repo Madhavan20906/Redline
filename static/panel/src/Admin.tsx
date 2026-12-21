@@ -118,7 +118,7 @@ export function Admin() {
             </label>
             {api && data.projectKey && <Runner run={api.run} open={api.open} projectKey={data.projectKey}
               issueKey={data.setup?.sampleProject === data.projectKey && data.setup.sampleChange ? data.setup.sampleChange : `${data.projectKey}-1`} />}
-            <p className="meta">{data.map ? `Version ${data.map.version}, set by ${data.map.by} on ${new Date(data.map.at).toLocaleString('en-GB')}.` : 'Not configured: nobody can sign in this project yet.'}</p>
+            <p className="meta">{data.map ? `Version ${data.map.version}, set by ${data.map.by} on ${new Date(data.map.at).toLocaleString('en-GB')}.` : data.setup?.rolesFromSample ? 'No groups mapped yet: only the person who loaded the sample can sign here.' : 'Not configured: nobody can sign in this project yet.'}</p>
             {((data.groupTotal ?? 0) > data.groups.length || query) && (
               <form className="field" onSubmit={(e) => { e.preventDefault(); void findGroups(); }}>
                 <label className="field-label" htmlFor="group-query">Find a group</label>
