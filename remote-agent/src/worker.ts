@@ -58,7 +58,6 @@ export default {
     const res = await handleRpc(body, {
       review: (inv) => reviewForAgent(inv, { client, writer, site: claims.context?.siteUrl }),
       newId: () => crypto.randomUUID(),
-      now: () => new Date().toISOString(),
     });
     // Never log tokens or issue text: method, timing, environment and the API host only.
     let method = 'unknown';

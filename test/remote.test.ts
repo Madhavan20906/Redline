@@ -122,24 +122,28 @@ describe('Redline Reviewer review over the REST client', () => {
 
 describe('A2A JSON-RPC', () => {
   let n = 0;
-  const deps = { review: async () => 'summary', newId: () => `id${++n}`, now: () => '2026-12-19T12:00:00Z' };
+  const deps = { review: async () => 'summary', newId: () => `id${++n}` };
   const assignment = { jsonrpc: '2.0', id: 'r1', method: 'SendMessage', params: { message: { role: 'ROLE_USER', messageId: 'm1', parts: [
     { text: 'Instructions' }, { data: { invocationType: 'ISSUE_ASSIGNMENT', userAccountId: '22222', agentAccountId: '11111', issue: { id: '21930', fields: { key: 'BS-17', summary: 's' } } } }] } } };
 
   test('parses the assignment payload', () => {
     expect(parseInvocation(assignment.params)).toEqual({ invocationType: 'ISSUE_ASSIGNMENT', issueKey: 'BS-17', text: 'Instructions' });
   });
-  test('SendMessage → completed task (result.task); GetTask returns it unwrapped; CancelTask not cancelable', async () => {
-    const res = await handleRpc(JSON.stringify(assignment), deps) as { id: string; result: { task: { id: string; contextId: string; status: { state: string; message: { role: string; parts: { text: string }[] } } } } };
-    const task = res.result.task;
+  test('SendMessage answers with a Message, not a Task: Rovo rejects a Task that is already completed', async () => {
+    type Res = { id: string; result: { task?: unknown; message: { role: string; parts: { text: string }[]; messageId: string; contextId: string } } };
+    const res = await handleRpc(JSON.stringify(assignment), deps) as Res;
     expect(res.id).toBe('r1');
-    expect(task.status.state).toBe('TASK_STATE_COMPLETED');
-    expect(task.status.message.role).toBe('ROLE_AGENT');
-    expect(task.status.message.parts[0].text).toBe('summary');
-    const got = await handleRpc(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'GetTask', params: { id: task.id } }), deps) as { result: { id: string } };
-    expect(got.result.id).toBe(task.id);
-    const cancel = await handleRpc(JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'CancelTask', params: { id: task.id } }), deps) as { error: { code: number } };
-    expect(cancel.error.code).toBe(-32002);
+    expect(res.result.task).toBeUndefined();
+    expect(res.result.message).toMatchObject({ role: 'ROLE_AGENT', parts: [{ text: 'summary' }] });
+    expect(res.result.message.messageId).toBeTruthy();
+    const inChat = { ...assignment, params: { message: { ...assignment.params.message, contextId: 'ctx-1' } } };
+    expect((await handleRpc(JSON.stringify(inChat), deps) as Res).result.message.contextId).toBe('ctx-1');
+  });
+  test('no tasks exist, so GetTask and CancelTask say task not found', async () => {
+    for (const method of ['GetTask', 'CancelTask']) {
+      const res = await handleRpc(JSON.stringify({ jsonrpc: '2.0', id: 2, method, params: { id: 'rl-1' } }), deps) as { error: { code: number } };
+      expect(res.error.code).toBe(-32001);
+    }
   });
   test('errors: malformed -32700, unknown method -32601, foreign task -32001, bad request -32600, no message -32602', async () => {
     const code = async (raw: string) => ((await handleRpc(raw, deps)) as { error: { code: number } }).error.code;
