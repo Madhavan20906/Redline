@@ -1,5 +1,6 @@
 // The Claude Code hook in sample-repo, run the way Claude Code runs it: a node process with the tool call on stdin.
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const ROOT = resolve(__dirname, '../sample-repo');
@@ -51,4 +52,8 @@ test('PowerShell: writes denied, reads allowed; other tools untouched', () => {
 test('fails closed: no trace map or an unreadable call asks a person', () => {
   expect(ask('Edit', { file_path: 'a.c' }, ROOT, join(ROOT, 'src'))).toBe('ask');
   expect(ask('Edit', {}, ROOT, ROOT, '{nope')).toBe('ask');
+  // Started without a shell, so Windows without Git Bash works, and a hook that fails to run blocks.
+  const [{ hooks: [h] }] = JSON.parse(readFileSync(join(ROOT, '.claude/settings.json'), 'utf8')).hooks.PreToolUse;
+  expect(h).toMatchObject({ command: 'node', onFailure: 'block' });
+  expect(h.args.map((a: string) => resolve(a.replace('${CLAUDE_PROJECT_DIR}', ROOT)))).toEqual([HOOK]);
 });
