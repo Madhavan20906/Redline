@@ -16,7 +16,7 @@
 <script>
   const q = new URLSearchParams(location.search);
   const theme = q.get('theme') ?? 'light', w = q.get('w') ?? '440', h = q.get('h') ?? '1500';
-  const states = (q.get('states') ?? 'impact,ready,approved,gap,not-in-case,partial,limit,first-run,error,loading').split(',');
+  const states = (q.get('states') ?? 'impact,ready,approved,invalidated,patch,patch-approved,gap,not-in-case,partial,limit,evidence-down,no-roles,first-run,error,loading').split(',');
   for (const s of states) {
     const f = document.createElement('figure');
     f.innerHTML = `<figcaption>${s}</figcaption><iframe title="${s}" src="/?state=${s}&theme=${theme}" width="${w}" height="${h}"></iframe>`;

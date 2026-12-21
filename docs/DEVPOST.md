@@ -77,8 +77,9 @@ that kind of change to be instant, provable, and the same for engineers, for Rov
 - **Jira panel:** ASIL badge, traceability graph from hazard down to code, decisions with a conflict priority
   (HIGH when a structured limit is broken; a person confirms each), tests to re-run with their latest CI/ALM
   result, evidence read back from the Teamwork Graph, gaps, and one sign-off per required role. **Approve stays
-  disabled** until every role has signed, every decision is marked, no affected requirement is untested and no
-  test result is failed or unreadable. The server re-checks every rule.
+  disabled** until every role has signed, every decision is marked, no affected requirement is untested, no
+  test result is failed or unreadable, and every missing or out-of-date result has an accepted re-run. The server
+  re-checks every rule.
 - **What if:** try an edit (a new value, removing a test, cutting a link, changing an ASIL) on an in-memory copy
   of the safety case and see the goals, hazards, tests, sign-offs and traceability that would change. Nothing is
   written. Losing a path to a goal is reported as a traceability loss, never as lower risk.
@@ -92,11 +93,11 @@ that kind of change to be instant, provable, and the same for engineers, for Rov
   in the repo; `open_change_request` attaches the diff; after approval, `check_patch` with the change key returns
   `APPROVED_PATCH` only for that exact diff.
 - **Agent firewall:** every agent check is recorded as ALLOW, BLOCK, REQUIRE_HUMAN_REVIEW or NOT_JUDGED. The sample
-  repo adds a Claude Code hook that denies direct edits to traced files.
+  repo adds a Claude Code hook that denies direct edits to traced files and asks a person when a command is unclear.
 - **Evidence:** a Teamwork Graph connector ingests external evidence (HIL runs, datasheets, reviews), and
   `export_evidence` seals the whole review with a hash-chained audit trail. A standalone script verifies it
   offline.
-- **Redline settings:** role-to-group mapping, a setup checklist, and **Run as agent**, which runs any read-only
+- **Redline settings:** role-to-group mapping, CI and ALM result files per project, a setup checklist, and **Run as agent**, which runs any read-only
   agent tool and shows exactly what a coding agent receives.
 
 Redline never signs or approves, and it never calls a change "safe". Anything outside the safety case is reported
@@ -124,13 +125,14 @@ as "not in the safety case".
 
 - **Rovo wasn't available on my first development site.** I moved to a Forge demo site, which includes Rovo, and
   rebuilt the demo there.
-- **External MCP access is per app install.** The tools appeared only once "Expose tools to MCP-compatible apps"
-  was on for both the Jira and Confluence installs.
+- **External MCP access is per app installation.** The tools appeared only once "Expose tools to MCP-compatible
+  apps" was on. Getting Jira and Confluence onto one installation, so every surface shares one store, took a manifest
+  rework.
 - **Teamwork Graph reads return a different shape than writes.** Objects are written nested
   (`associations.set`) but read back flat; read-back showed zero records until I logged the live shape and handled
   both.
-- **Mutation testing found two real test gaps** (a patch fingerprint that ignored removed lines, and an invalid
-  ASIL decomposition) that the passing suite had missed. Both are covered now.
+- **Mutation testing found real test gaps** that the passing suite had missed: a patch fingerprint that ignored
+  removed lines, an invalid ASIL decomposition, and a diff whose line counts don't add up. All are covered now.
 - **An admin tool almost lied.** My "coding agents connected" checklist counted firewall entries, so trying a tool
   from Run as agent would have ticked it. Runner calls are now labelled and excluded.
 
@@ -187,7 +189,8 @@ Install link: <https://developer.atlassian.com/console/install/9a7ea354-1082-49a
 3. **Ask Rovo** → Redline → *"Is this ready for release?"*
 4. Jira settings → Apps → **Redline settings** → **Run as agent** → `check_patch`.
 5. Assign the change to **Redline Reviewer**.
-6. MCP: an admin enables tools on the Redline app, then `claude` in `sample-repo` and ask *"Raise the charge
+6. To approve it: mark D-1, accept the re-run of the out-of-date test, and sign each role.
+7. MCP: an admin enables tools on the Redline app, then `claude` in `sample-repo` and ask *"Raise the charge
    cutoff in src/charge/cutoff.c to 4.25 V."*
 
 Full steps, with the exact values to expect and a troubleshooting table: TESTING.md in the repository.
@@ -234,8 +237,8 @@ Safety evidence usually lives outside Jira. Redline's `graph:connector` ingests 
 Git repository into the Teamwork Graph as documents associated with the Jira requirements and tests whose code
 they cover. It validates the register strictly, re-syncs every 6 hours through Teamwork Graph orchestration with
 an idempotent task runner, and mirrors deletions. During every review Redline reads those objects back from the
-graph and shows which evidence covers the affected items, and says when it predates the change, so it is not
-mistaken for verification of it. Evidence is informational: it never moves the gate on its own.
+graph and shows which evidence covers the affected items, with its date, and says it can't tell whether it was
+produced with this change applied, so it is not mistaken for verification of it. Evidence is informational: it never moves the gate on its own.
 
 ---
 

@@ -1,6 +1,6 @@
 # Redline terms of use
 
-_Last updated: 20 December 2026_
+_Last updated: 21 December 2026_
 
 1. **License.** Redline is open-source software under the [MIT License](LICENSE). You may use, copy, modify and
    distribute it under that license.

@@ -19,7 +19,7 @@ instantly for them without becoming demo-only: everything shown is the engine's 
 
 Redline gates safety-relevant changes by their impact on the safety case. A deterministic graph walk goes from the
 change up to safety goals and hazards and down to requirements, code and tests; it checks past decisions, test
-evidence and gaps, and keeps Approve locked until the required people have signed that exact assessment. The same
+results and gaps, and keeps Approve locked until the required people have signed that exact assessment. The same
 engine answers Rovo, an assignable agent, and AI coding agents over MCP, which it stops before they edit safety code.
 
 Success: an engineer sees in seconds what a change reaches and exactly what unlocks it, and every conclusion traces
@@ -28,7 +28,8 @@ to evidence.
 ## Positioning
 
 The decision is a deterministic walk over the customer's own Jira links, not a model's guess. Approvals are bound to
-an assessment id and, for coding agents, to the exact diff's SHA-256: change anything and they stop counting.
+an assessment id and, for coding agents, to a SHA-256 of the exact diff and the code around it: change anything and
+they stop counting.
 
 ## Operating Context
 
@@ -39,13 +40,14 @@ Rovo chat and Claude Code.
 ## Capabilities and Constraints
 
 - Panel states: loading, first run (load sample), not in the safety case, impact (blocked), ready, approved,
-  invalidated, truncated (500-item cap), error, plus what-if simulation and the attached patch proposal.
+  invalidated, truncated (500-item cap), error, plus what-if simulation and the attached patch proposal. A test with a
+  missing or out-of-date result can be accepted, by name, as "re-run before release".
 - UI shows only engine output (`PanelData`, `ImpactResult`, `PanelSimulation`). Approve is enabled only by the
   server-checked gate.
 - Forge CSP: no external fonts, CDNs or remote images. Atlassian design tokens (`var(--ds-*)`) so Jira light and dark
   apply. No `100vh` layouts.
-- Server logic is frozen for this UI pass (owner decision, 20 Dec 2026): what-if calls the existing `simulate`
-  resolver; no firewall entries in panel data until approved.
+- The admin page maps roles to Jira groups, points each project at its CI and ALM result files, and runs the agent
+  tools.
 - Terminology: work item, safety goal, hazard, FSR/TSR, software requirement, test, decision, sign-off, assessment,
   "not in the safety case".
 

@@ -64,7 +64,7 @@ Open any change in Jira and the Redline panel answers in one view:
   doesn't count: the change stays blocked until someone in a required role accepts, by name, that the test is re-run
   before release.
 - **Evidence from the Teamwork Graph:** hardware-in-the-loop runs and datasheets from outside Jira, read back
-  during the review, with a warning when the evidence predates the change and so cannot verify it.
+  during the review, with their dates, and never counted as proof of a change they may not have been run with.
 - **Gaps:** a requirement with no path to a goal, no test beneath it, an unrated goal, an invalid ASIL
   decomposition.
 - **Sign-off cards**, one per required role, bound to this exact assessment.
@@ -277,7 +277,8 @@ A safety tool has to show its work, so I tested Redline the way safety software 
   handled both.
 - **Mutation testing humbled me.** The first run caught only 22 of 24 planted bugs: the patch fingerprint ignored
   removed lines, and an invalid ASIL decomposition (D → B + A) slipped through. The passing suite had missed
-  both. Both are fixed and covered now, and the harness has since grown to 32 bugs, all caught.
+  both. I grew it to 32 bugs, and it found one more gap: a diff whose line counts don't add up. All three are covered
+  now, and all 32 are caught.
 - **An admin tool almost lied.** My "coding agents connected" checklist counted firewall entries, so trying a tool
   from Run as agent would have ticked it. Runner calls are now labelled and excluded.
 - **Making a judge's first five minutes work alone.** A real project needs three different people to sign. A
@@ -328,8 +329,9 @@ not the same as "verified". Planting bugs on purpose found gaps that a fully pas
 
 ## Try it
 
-1. **[Install Redline](https://developer.atlassian.com/console/install/9a7ea354-1082-49ae-a844-01643cbc58d4?signature=AYABeJo4CcJzUR4ClYMGWTNbOEYAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBwBpMqjdQTprSv9czNf7RmgAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDMYHcQq6IgJGd3x4qAIBEIA7An5hhNsV0Vml1kQJ09g1Boyn96K9FUNGLUrXcKkvyPHE1MsEa2AkIP5feovwa3kqHI0ovuIpqmKS1AQAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEz2tgnViaNQ9p77KBk%2BsBNAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMDe90hy48Wa5dvYqtAgEQgDsp5nooMJBu8zPRUXi09swL7jBvZdEhR%2Bz0iSOKEmSjsM9bPRJ3vkMv1kmslP%2BT%2BvAEW%2FrICsBKB7TASAAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAQxnCkdwfR8EwTdGPy62vyYAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAzGE3YxQqznv%2BjTdl8CARCAO4Df3RChdg8KEIsR4aOKmlXAE5DQa44%2FTI1inXgiw4fnFe52lXUvVuzIqoHYXdNMr3g60Yk3Y9Qidv9NAgAAAAAMAAAQAAAAAAAAAAAAAAAAALwNjGdnYZ1vzQDXEs9QrnX%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADK1aNzBS89IYfdQ1GzQ8UrPnwWb7%2BCW%2BhElV3Z8D8NQVIffrDDDn%2FIaJfUdrlv7ySduMLEVf7LZiIzBFv0L5ntbTT0%3D&product=jira&product=confluence)** and connect both Jira and Confluence (the sample writes its decision pages to Confluence), open any work item → **Redline** → **Load the sample
-   safety project**.
+1. **Install Redline** from the [INSTALL.md](https://github.com/Madhavan20906/Redline/blob/main/INSTALL.md) link, and
+   connect **both Jira and Confluence** (the sample writes its decision pages to Confluence). Open any work item →
+   **Redline** → **Load the sample safety project**.
 2. Open *Raise charge cutoff to 4.25 V*: ASIL C, D-1 high-priority conflict, two tests, three sign-offs, Approve
    locked. Drag **What if** under the red line. To approve it, mark D-1, accept the T-2 re-run and sign each role.
 3. **Ask Rovo** → Redline → *"Is this ready for release?"*

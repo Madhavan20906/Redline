@@ -1,6 +1,6 @@
 # Redline panel: design system
 
-The visual system of the Jira issue panel and the Redline settings page (`static/panel`), as shipped on 20 Dec 2026.
+The visual system of the Jira issue panel and the Redline settings page (`static/panel`), as shipped on 21 Dec 2026.
 Product context and constraints: [PRODUCT.md](PRODUCT.md).
 
 ## World
@@ -23,7 +23,7 @@ Red is reserved for the line a change must not cross. Each of these is a red lin
 
 Nothing else is red: the ASIL is a neutral lozenge (D the bold one), the verdict word is plain text, the changed
 item is marked with the selection blue, and priorities and ASIL rises are amber. Waiting on people is never red. It shows as an outlined segment, filled one tick per signature or verdict. A
-confirmed conflict is amber.
+confirmed conflict and a test accepted for re-run are amber.
 
 ## Tokens in use
 
@@ -50,11 +50,13 @@ State changes ease out over 150–250 ms. The two authored moments:
 | Component | Where | Notes |
 |---|---|---|
 | Verdict strip + gate meter | `Verdict.tsx`, `conditions.ts` | Meter draws `conditions()`; Approve asks `gate()`; `test/panel-conditions.test.ts` keeps them equal |
-| Trace graph | `TraceGraph.tsx` | Horizontal ≥ 600 px, top-down below; focus card; `ghost` mode draws a simulation's before → after |
+| Trace graph | `TraceGraph.tsx` | Test nodes show the state the gate uses. Horizontal ≥ 600 px, top-down below; focus card; `ghost` mode draws a simulation's before → after |
 | Gauge / slider | `Gauge.tsx` | Read-only value is a tick; the draggable value is a round thumb on a native range input |
 | What if | `WhatIf.tsx` | Debounced call to the `simulate` resolver; stale answers dropped; result names the edits it answers |
 | Sign-off cards | `App.tsx` | One per role; bound assessment shown; voided sign-offs as a warning naming role, person and time |
-| Patch | `App.tsx` | Binding line, firewall answers for this diff (server-filtered by change key or diff hash), per-file blocks tagged with requirements (file-level), changed token highlighted |
+| Patch | `App.tsx` | Binding line, firewall answers for this diff (server-filtered by change key or diff hash), per-file blocks tagged with requirements (file-level) and marked created, deleted or renamed, changed token highlighted |
+| Tests to re-run | `App.tsx` | State pill per test; **Accept: re-run before release** on a missing or out-of-date result, then who accepted it |
+| Settings | `Admin.tsx` | Setup checklist, Run as agent, group search and role mapping, test result sources |
 | Runner | `Runner.tsx` | Preset, large firewall verdict, terminal pane with the exact MCP response |
 
 ## Honesty rules the UI keeps

@@ -21,8 +21,8 @@ or a test result that an action did not give you.
    - "No path to any safety goal": orphan requirements. Their safety relevance is unknown; a safety
      engineer must decide whether they belong to a goal or are QM.
    - "No test beneath": unverified requirements.
-   - "No safety-case items": the project has no labelled items. Suggest loading the sample from the
-     Redline panel or labelling items. Stop there.
+   - "No safety-case items": the project has no safety items. Suggest loading the sample from the
+     Redline panel, or marking items with the `redline.safety` property or labels. Stop there.
 4. **Drill into the worst findings.** For up to three orphan or unverified requirements, call
    `get_traceability_chain` with that requirement's key to show what it is linked to and what is missing.
    Do not call it for every item in a large project.

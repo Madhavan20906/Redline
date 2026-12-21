@@ -2,6 +2,7 @@
 // the engine actually retrieved (result.links). Nothing is laid out that the engine did not return.
 // The replay shows the walk's order: outward from the changed items, one hop at a time. Nodes are buttons; edges are decoration.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { testState } from '../../../src/engine/evidence';
 import type { ImpactResult, SafetyNode } from '../../../src/engine/model';
 import { Close, Refresh, Warning } from './icons';
 
@@ -13,6 +14,7 @@ type Col = (typeof COLS)[number]['id'];
 const colOf = (n: SafetyNode): Col => (n.kind === 'swreq' || n.kind === 'hwreq' ? 'req' : n.kind as Col);
 const KIND: Record<string, string> = { hazard: 'Hazard', goal: 'Safety goal', fsr: 'Functional safety requirement', tsr: 'Technical safety requirement',
   swreq: 'Software requirement', hwreq: 'Hardware requirement', test: 'Test', change: 'Change' };
+const RESULT = { PASSED: 'Passed', FAILED: 'Failed', STALE: 'Out of date', MISSING: 'No result', UNAVAILABLE: 'Unreadable' };   // the same state the test list and the gate use
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 interface GNode { id: string; col: Col; node: SafetyNode; changed: boolean; gap?: string; hop: number }
@@ -145,13 +147,13 @@ export function TraceGraph({ r, onOpen, ghost }: { r: ImpactResult; onOpen: (key
               return (
                 <button key={n.id} type="button" className={cls} style={{ left: p.x, top: p.y, width: NW, height: H, '--d': `${n.hop * step}ms` } as React.CSSProperties}
                   aria-pressed={sel === n.id} title={n.node.summary} onClick={() => setSel(sel === n.id ? null : n.id)}
-                  aria-label={`${KIND[n.node.kind] ?? n.node.kind} ${n.id}: ${n.node.summary}${n.changed ? '. Linked to the change' : ''}${n.gap ? `. Gap: ${n.gap}` : ''}${ghost?.nodes.has(n.id) ? '. Drops out in the simulation' : ''}${ghost?.lost.has(n.id) ? '. Loses traceability in the simulation' : ''}${ghost?.invalid.has(n.id) ? '. Would verify nothing in the simulation' : ''}`}>
+                  aria-label={`${KIND[n.node.kind] ?? n.node.kind} ${n.id}: ${n.node.summary}${n.node.kind === 'test' ? `. ${RESULT[testState(n.node, r.evidence).state]}` : ''}${n.changed ? '. Linked to the change' : ''}${n.gap ? `. Gap: ${n.gap}` : ''}${ghost?.nodes.has(n.id) ? '. Drops out in the simulation' : ''}${ghost?.lost.has(n.id) ? '. Loses traceability in the simulation' : ''}${ghost?.invalid.has(n.id) ? '. Would verify nothing in the simulation' : ''}`}>
                   <span className="tg-key">{n.id}</span>
                   {ghost?.lost.has(n.id) && <span className="tg-lost-tag">traceability lost</span>}
                   {ghost?.invalid.has(n.id) && <span className="tg-lost-tag">verifies nothing</span>}
                   {n.node.kind === 'goal' && n.node.asil && <span className={`tg-asil asil-${n.node.asil}`}>{n.node.asil}</span>}
                   {n.gap && <Warning size={12} className="tg-gap-icon" />}
-                  {n.node.kind === 'test' && <span className="tg-sub">{n.node.lastResult ?? 'no result'}</span>}
+                  {n.node.kind === 'test' && <span className="tg-sub">{RESULT[testState(n.node, r.evidence).state]}</span>}
                   {!!n.node.files?.length && <span className="tg-sub">{n.node.files.map((f) => f.split('/').pop()).join(', ')}</span>}
                   {vertical && n.node.kind !== 'test' && !n.node.files?.length && <span className="tg-sub">{n.node.summary}</span>}
                 </button>
