@@ -58,6 +58,7 @@ export class OverlayGraph implements GraphSource {
     this.isCut = (a, b) => this.cut.has(pair(a, b));
   }
   private isCut: (a: string, b: string) => boolean;
+  get unreadable() { return this.base.unreadable; }
   private shape(n: SafetyNode | null): SafetyNode | null {
     if (!n || this.removed.has(n.key)) return null;
     let out = n;
@@ -100,7 +101,8 @@ const keysOf = (ns: SafetyNode[]) => ns.map((n) => n.key);
 const delta = (a: string[], b: string[]): Delta => ({ added: b.filter((x) => !a.includes(x)).sort(), removed: a.filter((x) => !b.includes(x)).sort() });
 const gapId = (g: { type: string; key?: string; file?: string; message: string }) => `${g.type} ${g.key ?? g.file ?? ''}: ${g.message}`;
 const asilOf = (r: ImpactResult) => r.relevance === 'not-in-safety-case' ? 'none' as const : r.highestAsil ?? 'unknown' as const;
-const rank = (a: Asil | 'unknown' | 'none') => a === 'none' ? -1 : a === 'unknown' ? 5 : ASIL_ORDER.indexOf(a);   // unknown ranks above D: it needs every sign-off
+/** unknown ranks above D: it needs every sign-off. Losing the last link to the safety case ranks above that. */
+const rank = (a: Asil | 'unknown' | 'none') => a === 'none' ? 6 : a === 'unknown' ? 5 : ASIL_ORDER.indexOf(a);
 
 export async function simulate(src: GraphSource, key: string, edits: Edit[], opts: AnalyzeOptions = {}): Promise<SimulationResult> {
   const overlay = new OverlayGraph(src, key, edits);
@@ -145,7 +147,9 @@ export async function simulate(src: GraphSource, key: string, edits: Edit[], opt
 
   const r = res.risk;
   const lvl = (x: string) => x === 'none' ? 'not in the safety case' : x === 'unknown' ? 'unknown' : `ASIL ${x}`;
-  if (aa === 'unknown' && ab !== 'unknown') r.push(`The integrity level becomes unknown (was ${lvl(ab)}): Redline treats that as needing manual review, never as lower.`);
+  if (aa === 'none' && ab !== 'none') r.push(`The change is no longer linked to anything in the safety case (was ${lvl(ab)}): Redline can't judge it any more. That is a traceability loss, not a lower level.`);
+  else if (ab === 'none' && aa !== 'none') r.push(`The change is now part of the safety case, at ${lvl(aa)}.`);
+  else if (aa === 'unknown' && ab !== 'unknown') r.push(`The integrity level becomes unknown (was ${lvl(ab)}): Redline treats that as needing manual review, never as lower.`);
   else if (res.asil.direction !== 'same') r.push(`Integrity level ${res.asil.direction === 'up' ? 'rises' : 'falls'} from ${lvl(ab)} to ${lvl(aa)}.`);
   for (const c of conflicts) r.push(`Decision ${c.ref}: ${c.before ?? 'not linked'} → ${c.after ?? 'not linked'} priority.`);
   if (res.goals.removed.length) r.push(`The change no longer reaches safety goal${res.goals.removed.length > 1 ? 's' : ''} ${res.goals.removed.join(', ')}: its safety relevance is no longer shown, which is a traceability loss, not a reduction in risk.`);
@@ -154,7 +158,10 @@ export async function simulate(src: GraphSource, key: string, edits: Edit[], opt
   if (res.signoffs.added.length) r.push(`Extra sign-off${res.signoffs.added.length > 1 ? 's' : ''} needed: ${res.signoffs.added.join(', ')}.`);
   if (lostTraceability.length) r.push(`${lostTraceability.length} item${lostTraceability.length > 1 ? 's lose' : ' loses'} traceability.`);
   if (res.invalidTests.length) r.push(`${res.invalidTests.length} test${res.invalidTests.length > 1 ? 's' : ''} would no longer verify a safety goal.`);
-  if (res.gaps.added.length) r.push(`${res.gaps.added.length} new gap${res.gaps.added.length > 1 ? 's' : ''} in the change's impact; approval would stay blocked until resolved.`);
+  if (res.gaps.added.length) {
+    const blocking = res.gaps.added.some((g) => !g.startsWith('no-goal '));
+    r.push(`${res.gaps.added.length} new gap${res.gaps.added.length > 1 ? 's' : ''} in the change's impact; ${blocking ? 'approval would stay blocked until resolved' : 'with no path to a safety goal, approval would need every sign-off'}.`);
+  }
   if (res.missing.length) r.push(`Redline can't read ${res.missing.join(', ')}; edits on ${res.missing.length > 1 ? 'them' : 'it'} change nothing.`);
   if (!r.length) r.push('No difference in goals, hazards, requirements, tests, sign-offs, gaps or decisions.');
   return res;

@@ -1,5 +1,6 @@
 import { analyze } from '../src/engine/walk';
 import { adfToText, asilOf, JiraGraph, kindOf } from '../src/graph/jira';
+import { atlassianClient, Get, HttpError } from '../src/graph/http';
 import { fakeSite } from './fixtures';
 
 test('acceptance on Jira data: CR-1 → ASIL C, SG-1, H-1, T-1/T-2, D-1, owner mention id', async () => {
@@ -48,4 +49,47 @@ test('label and ADF parsing', () => {
   expect(asilOf(['ASIL-D'])).toBe('D');
   expect(adfToText({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Files: a.c' }, { type: 'hardBreak' }, { type: 'mention', attrs: { text: '@x' } }] }] })).toBe('Files: a.c\n@x\n');
   expect(adfToText(null)).toBe('');
+});
+
+describe('nothing is dropped silently', () => {
+  const issue = (key: string, over: object = {}) => ({ key, fields: { summary: key, labels: ['safety-swreq'], ...over } });
+
+  test('search and decision pages are read to the last page; a list too long to finish fails', async () => {
+    const seen: string[] = [];
+    let endless = false;
+    const get: Get = async (_p, path) => {
+      seen.push(path);
+      const q = new URL(`https://x${path}`).searchParams;
+      const body = path.includes('/search/jql') ? (q.get('nextPageToken') ? { issues: [issue('A-2')], isLast: true } : { issues: [issue('A-1')], isLast: false, nextPageToken: 't2' })
+        : { results: [{ id: q.get('start') ?? '0', title: 'D' }], _links: endless || !q.get('start') ? { next: '/rest/api/content/search?cql=x&start=100' } : {} };
+      return { ok: true, status: 200, json: async () => body, text: async () => '' };
+    };
+    const c = atlassianClient(get);
+    expect((await c.searchIssues('x', [])).map((i) => i.key)).toEqual(['A-1', 'A-2']);
+    expect((await c.decisionPages()).map((p) => p.id)).toEqual(['0', '100']);
+    endless = true;
+    await expect(c.decisionPages()).rejects.toThrow('too many pages');
+  });
+
+  test('requirements are found by label or typed property; a site that cannot search the property still answers by label', async () => {
+    const jql: string[] = [];
+    const client = { getIssue: async () => null, decisionPages: async () => [], searchIssues: async (q: string) => {
+      jql.push(q);
+      if (q.includes('issue.property')) throw new HttpError(400, 'Jira search', 'unknown property');
+      return [issue('A-1', { description: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Files: a.c' }] }] } })];
+    } };
+    expect((await new JiraGraph(client).requirementsForFile('a.c')).map((n) => n.key)).toEqual(['A-1']);
+    expect(jql[0]).toContain('issue.property["redline.safety"].kind in ("swreq","hwreq")');
+    expect(jql).toHaveLength(2);
+    const failing = { ...client, searchIssues: async () => { throw new HttpError(500, 'Jira search', ''); } };
+    await expect(new JiraGraph(failing).requirementsForFile('a.c')).rejects.toThrow('500');
+  });
+
+  test('a linked item Jira will not show is reported, and the review blocks on it', async () => {
+    const { client, key } = fakeSite();
+    const search = client.searchIssues.bind(client);
+    client.searchIssues = async (q, f) => (await search(q, f)).filter((i) => i.key !== key('SG-1'));
+    const r = await analyze(new JiraGraph(client), { changeKey: key('CR-1') });
+    expect(r.gaps).toContainEqual(expect.objectContaining({ type: 'unresolved', key: key('SG-1') }));
+  });
 });

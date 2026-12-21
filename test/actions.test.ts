@@ -118,6 +118,7 @@ describe('investigation actions', () => {
 
   test('release readiness: a confirmed conflict and missing test results are release blockers', async () => {
     const { d } = setup();
+    for (const k of ['T-1', 'T-2']) (await d.graph.node(k))!.lastResult = undefined;
     await svc.verdict(d, 'CR-1', 'D-1', 'conflict');
     const t = await act.releaseReadiness(d, { issueKey: 'CR-1' });
     expect(t).toContain('Confirmed conflict with D-1');
@@ -149,7 +150,7 @@ describe('investigation actions', () => {
   test('safety policy: example policy, versions, and the missing role mapping stated plainly', async () => {
     const { d } = setup();
     const t = await act.safetyPolicy(d, { projectKey: 'CR' });
-    expect(t).toMatch(/Redline default \(example\), version 2\. Example defaults, not an ISO 26262 requirement/);
+    expect(t).toMatch(/Redline default \(example\), version 3\. Example defaults, not an ISO 26262 requirement/);
     expect(t).toContain('Owner → group bms-owners');
     const { d: none } = setup({ noRoles: true });
     expect(await act.safetyPolicy(none, { projectKey: 'CR' })).toContain('No role mapping: nobody can sign');

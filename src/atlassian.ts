@@ -52,8 +52,9 @@ export function writer(f: Fetchers) {
     async link(a: string, b: string) {
       await ok(await f.requestJira(route`/rest/api/3/issueLink`, post({ type: { name: 'Relates' }, inwardIssue: { key: a }, outwardIssue: { key: b } })), `Linking ${a} and ${b}`);
     },
+    /** globalId makes this idempotent: linking the same page twice updates one link. */
     async remoteLink(key: string, url: string, title: string) {
-      await ok(await f.requestJira(route`/rest/api/3/issue/${key}/remotelink`, post({ object: { url, title } })), `Linking ${key} to ${title}`);
+      await ok(await f.requestJira(route`/rest/api/3/issue/${key}/remotelink`, post({ globalId: url, object: { url, title } })), `Linking ${key} to ${title}`);
     },
     /** The REDLINE space if it exists, else create it, else the first space this user can see. */
     async space(): Promise<{ id: string; key: string }> {
@@ -79,11 +80,22 @@ export function writer(f: Fetchers) {
       await ok(await f.requestConfluence(route`/wiki/api/v2/pages/${id}`,
         put({ id, status: 'current', title, body: { representation: 'storage', value: storage }, version: { number: version, message: 'Updated by Redline' } })), `Updating page "${title}"`);
     },
+    /** Current version of a page, or undefined when it was deleted. */
+    async pageVersion(id: string): Promise<number | undefined> {
+      const res = await f.requestConfluence(route`/wiki/api/v2/pages/${id}`);
+      if (res.status === 404) return undefined;
+      const r = await ok<{ status?: string; version: { number: number } }>(res, 'Reading the impact report');
+      return r.status && r.status !== 'current' ? undefined : r.version.number;
+    },
+    /** Refuses unless this user can open the project: Redline's own records about it are not public to the site. */
+    async requireProject(key: string): Promise<void> {
+      await ok(await f.requestJira(route`/rest/api/3/project/${key}`), `Opening project ${key}`);
+    },
     /** A page in a space by exact title, with its current version number. */
-    async pageByTitle(spaceId: string, title: string): Promise<{ id: string; version: number } | undefined> {
-      const r = await ok<{ results: { id: string; version?: { number: number } }[] }>(
+    async pageByTitle(spaceId: string, title: string): Promise<{ id: string; version: number; webui?: string } | undefined> {
+      const r = await ok<{ results: { id: string; version?: { number: number }; _links?: { webui?: string } }[] }>(
         await f.requestConfluence(route`/wiki/api/v2/spaces/${spaceId}/pages?${new URLSearchParams({ title, limit: '1' })}`), `Finding page "${title}"`);
-      return r.results[0] ? { id: r.results[0].id, version: r.results[0].version?.number ?? 1 } : undefined;
+      return r.results[0] ? { id: r.results[0].id, version: r.results[0].version?.number ?? 1, webui: r.results[0]._links?.webui } : undefined;
     },
     /** Work items carrying the sample label (an earlier install may have loaded them): key, summary, project. */
     async sampleIssues(): Promise<{ key: string; summary: string; project: string }[]> {

@@ -8,8 +8,9 @@ functions and macros that implement them (schema: `redline.trace.schema.json`).
 
 Follow it for every change under `src/`, in this order:
 
-1. **Propose.** Write the change as a diff, but do not apply it yet (`git diff` of a scratch edit you then
-   revert, or the patch you intend to apply).
+1. **Propose.** Write the change as a diff, but do not apply it yet (`git diff --relative` of a scratch edit
+   you then revert, run in the folder that holds `redline.trace.json`). Make every diff the same way: the paths and the
+   lines around the change are part of what people approve.
 2. **Assess.** Call `check_patch` with:
    - `diff`: the unified diff,
    - `traceMap`: the contents of `redline.trace.json`,
@@ -24,7 +25,7 @@ Follow it for every change under `src/`, in this order:
    - `REQUIRES_REVIEW`: do not apply it. Some of it could not be mapped with confidence, or the map is
      stale, or the requirement has no safety goal. Go to step 4 and quote the findings.
 4. **Open a review.** Call `open_change_request` with the main file path, the same description and
-   `diff`: the exact diff from step 1. People then sign that patch, not a summary of it. Tell the user the
+   `diff`: the exact diff from step 1, plus `traceMap`: the contents of `redline.trace.json`. People then sign that patch, not a summary of it. Tell the user the
    change request key, the decisions (with priority) and who must sign off.
 5. **Wait for people.** Redline never signs or approves, and neither do you. Sign-offs happen in the Redline
    panel on the work item, by people mapped to each role.
@@ -38,12 +39,13 @@ Follow it for every change under `src/`, in this order:
 
 Three layers, each with a stated limit:
 
-- **The Redline MCP tools** give the agent the facts, record every check in the agent firewall log
-  (`agent_firewall_log`: ALLOW, BLOCK, REQUIRE_HUMAN_REVIEW, NOT_JUDGED) and refuse to sign or approve.
+- **The Redline MCP tools** give the agent the facts, record every check of code in the safety case in the agent firewall
+  log (`agent_firewall_log`: ALLOW, BLOCK, REQUIRE_HUMAN_REVIEW, NOT_JUDGED) and refuse to sign or approve.
 - **`.claude/settings.json`** loads a PreToolUse hook (`.claude/hooks/redline-guard.mjs`) for Claude Code
   sessions in this repo. It denies Edit/Write on any file listed in `redline.trace.json`, denies shell commands
   that write to those files (`sed -i`, redirects, `tee`, `mv`, `cp`, `rm`…), and asks the person at the keyboard
-  before `git apply` or `patch`. If the trace map can't be read, it asks instead of allowing.
+  before `git apply`, `git checkout`, `git restore` or `patch`, before edits to the trace map or the hook itself, and
+  whenever it can't tell what a command writes. If the trace map can't be read, it asks instead of allowing.
 - **This file** is the protocol the agent follows.
 
 None of this stops a person, another tool, or an agent run with hooks disabled. For that, protect the branch

@@ -13,13 +13,15 @@ const kv = new Map<string, unknown>();
 const setCalls: { objects: { id: string; associations?: { set: { values: string[] }[] } }[] }[] = [];
 const deleted: string[][] = [];
 let registerBody: unknown = REGISTER;
+const reject = new Set<string>();
+let failDelete = false;
 jest.mock('@forge/api', () => ({ __esModule: true, default: { asApp: () => ({}) }, fetch: async () => ({ ok: true, status: 200, json: async () => registerBody }) }));
 jest.mock('@forge/kvs', () => ({ kvs: { get: async (k: string) => kv.get(k), set: async (k: string, v: unknown) => { kv.set(k, structuredClone(v)); }, delete: async (k: string) => { kv.delete(k); } } }));
 jest.mock('@forge/teamwork-graph', () => ({
   types: { FORGE_TASK_TYPES: { ENTITY_INGESTION_FULL: 'entity_ingestion_full' } },
   graph: {
-    setObjects: async (r: { objects: { id: string }[] }) => { setCalls.push(r as never); return { success: true, results: { accepted: r.objects, rejected: [] } }; },
-    deleteObjectsByExternalId: async (r: { externalIds: string[] }) => { deleted.push(r.externalIds); return { success: true }; },
+    setObjects: async (r: { objects: { id: string }[] }) => { setCalls.push(r as never); const bad = r.objects.filter((o) => reject.has(o.id)); return { success: true, results: { accepted: r.objects.filter((o) => !reject.has(o.id)), rejected: bad } }; },
+    deleteObjectsByExternalId: async (r: { externalIds: string[] }) => { deleted.push(r.externalIds); return { success: !failDelete }; },
     scheduleOrUpdateTask: async () => ({ status: 'ACCEPTED' }),
     updateTaskStatus: jest.fn(async () => ({ status: 'OK' })),
   },
@@ -103,6 +105,24 @@ describe('connector handlers (Forge SDKs mocked, fake Jira)', () => {
     expect(setCalls).toHaveLength(1);
     await taskRunner({ ...t, connectionId: 'gone' });
     expect(graph.updateTaskStatus).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'failure', failureReason: 'ENTITY_NOT_FOUND' }));
+  });
+
+  test('a rejected record or a failed delete is a failure people see, and is tried again', async () => {
+    reject.add('EV-HIL-0412');
+    const r = await onConnectionChange({ action: 'CREATED', connectionId: 'c5', configProperties: { registerUrl: URL_ } });
+    expect(r).toEqual({ success: false, message: expect.stringContaining('rejected 1 of 4 records') });
+    await taskRunner({ taskId: 't', scanId: 's9', taskExecutionId: 'e', connectionId: 'c5' });
+    expect(graph.updateTaskStatus).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'failure' }));
+    expect(kv.get('twg:c5')).not.toHaveProperty('lastScanId');
+    reject.clear();
+    registerBody = { ...REGISTER, records: REGISTER.records.slice(1) };
+    failDelete = true;
+    expect(await onConnectionChange({ action: 'UPDATED', connectionId: 'c5', configProperties: { registerUrl: URL_ } })).toMatchObject({ success: false });
+    expect((kv.get('twg:c5') as { ids: string[] }).ids).toContain('EV-HIL-0412');       // not forgotten
+    failDelete = false; deleted.length = 0;
+    expect(await onConnectionChange({ action: 'UPDATED', connectionId: 'c5', configProperties: { registerUrl: URL_ } })).toEqual({ success: true });
+    expect(deleted).toEqual([['EV-HIL-0412']]);
+    expect((kv.get('twg:c5') as { links: Record<string, string[]> }).links['EV-REV-BAL-02']).toEqual([site.key('SW-3')]);
   });
 
   test('a failed register fetch fails the connection with a message, nothing ingested', async () => {

@@ -1,11 +1,12 @@
 // GraphSource over Jira issue links + Confluence pages labelled safety-decision.
 // The fallback the brief requires; same interface as the Teamwork Graph source.
-import { Decision, GraphSource, LABEL_TO_KIND, SafetyNode } from '../engine/model';
+import { Decision, GraphSource, Kind, LABEL_TO_KIND, SafetyNode } from '../engine/model';
 import { readTyped, SAFETY_PROPERTY } from '../engine/schema';
 import { parseFiles, samePath } from '../engine/files';
 import { excerptFor, mentionedKeys, storageToText } from '../engine/decisions';
 import { parseProposals, parseRecord } from '../engine/conflicts';
-import { AtlassianClient, RawIssue } from './http';
+import { hash } from '../engine/assessment';
+import { AtlassianClient, HttpError, RawIssue } from './http';
 
 export const ISSUE_FIELDS = ['summary', 'labels', 'description', 'assignee', 'issuelinks', 'project'];
 
@@ -36,6 +37,7 @@ export function toNode(raw: RawIssue, site?: string): SafetyNode | null {
     files: kind === 'swreq' || kind === 'hwreq' ? parseFiles(text) : undefined,
     owner: raw.fields.assignee?.displayName, ownerId: raw.fields.assignee?.accountId,
     lastResult: last, url: site ? `${site}/browse/${raw.key}` : undefined,
+    rev: hash(text.replace(/^\s*last result\s*:.*$/gim, '')),   // a new result is evidence, not an edit: see evidenceKey
     ...(kind === 'change' ? { proposals: parseProposals(text) } : {}),
   };
 }
@@ -45,15 +47,36 @@ const quoteKeys = (keys: string[]) => keys.map((k) => `"${k.replace(/"/g, '')}"`
 export class JiraGraph implements GraphSource {
   private raw = new Map<string, RawIssue>();
   private pages?: Promise<Decision[]>;
+  private reqs?: Promise<SafetyNode[]>;
+  /** Linked items Jira would not give us. */
+  readonly unreadable = new Set<string>();
   decisionsFailed?: string;
 
   constructor(private client: AtlassianClient, private site?: string) {}
+
+  /** Drops everything read so far, for use after this request has changed it. */
+  forget() { this.raw.clear(); this.reqs = undefined; this.pages = undefined; this.unreadable.clear(); }
+
+  /** Items of these kinds, by label or by the typed property. Where Jira can't search the property yet, by label only. */
+  private async byKind(kinds: Kind[], where: string, order: string, max: number): Promise<SafetyNode[]> {
+    const labels = `labels in (${quoteKeys(Object.keys(LABEL_TO_KIND).filter((l) => kinds.includes(LABEL_TO_KIND[l])))})`;
+    const typed = `issue.property["${SAFETY_PROPERTY}"].kind in (${quoteKeys(kinds)})`;
+    const find = (what: string) => this.client.searchIssues(`${where}(${what}) ORDER BY ${order}`, ISSUE_FIELDS, max);
+    const raw = await find(`${labels} OR ${typed}`).catch((e) => {
+      if (!(e instanceof HttpError) || e.status !== 400) throw e;
+      console.warn('[redline] typed property not searchable, using labels only');
+      return find(labels);
+    });
+    raw.forEach((r) => this.raw.set(r.key, r));
+    return raw.map((r) => toNode(r, this.site)).filter((n): n is SafetyNode => !!n && kinds.includes(n.kind));
+  }
 
   private async fetchMany(keys: string[]) {
     const missing = keys.filter((k) => !this.raw.has(k));
     for (let i = 0; i < missing.length; i += 50) {
       const batch = missing.slice(i, i + 50);
       for (const r of await this.client.searchIssues(`key in (${quoteKeys(batch)})`, ISSUE_FIELDS, batch.length)) this.raw.set(r.key, r);
+      for (const k of batch) if (!this.raw.has(k)) this.unreadable.add(k);
     }
   }
 
@@ -79,24 +102,18 @@ export class JiraGraph implements GraphSource {
   }
 
   async requirementsForFile(path: string): Promise<SafetyNode[]> {
-    const reqs = await this.client.searchIssues('labels in ("safety-swreq","safety-hwreq") ORDER BY key', ISSUE_FIELDS, 500);
-    reqs.forEach((r) => this.raw.set(r.key, r));
-    return reqs.map((r) => toNode(r, this.site)).filter((n): n is SafetyNode => !!n && (n.files ?? []).some((f) => samePath(f, path)));
+    this.reqs ??= this.byKind(['swreq', 'hwreq'], '', 'key', 5000);     // one search per request, however many files a diff has
+    return (await this.reqs).filter((n) => (n.files ?? []).some((f) => samePath(f, path)));
   }
 
   /** Every safety-case item in a project (change requests excluded), cached for the walk. */
   async projectNodes(projectKey: string): Promise<SafetyNode[]> {
-    const labels = Object.keys(LABEL_TO_KIND).filter((l) => LABEL_TO_KIND[l] !== 'change');
-    const raw = await this.client.searchIssues(`project = ${quoteKeys([projectKey])} AND labels in (${quoteKeys(labels)}) ORDER BY key`, ISSUE_FIELDS, 500);
-    raw.forEach((r) => this.raw.set(r.key, r));
-    return raw.map((r) => toNode(r, this.site)).filter((n): n is SafetyNode => !!n);
+    return this.byKind([...new Set(Object.values(LABEL_TO_KIND))].filter((k) => k !== 'change'), `project = ${quoteKeys([projectKey])} AND `, 'key', 500);
   }
 
   /** Change requests in a project (newest first, at most 50): for project health metrics. */
   async projectChanges(projectKey: string): Promise<SafetyNode[]> {
-    const raw = await this.client.searchIssues(`project = ${quoteKeys([projectKey])} AND labels = "safety-change" ORDER BY created DESC`, ISSUE_FIELDS, 50);
-    raw.forEach((r) => this.raw.set(r.key, r));
-    return raw.map((r) => toNode(r, this.site)).filter((n): n is SafetyNode => !!n);
+    return this.byKind(['change'], `project = ${quoteKeys([projectKey])} AND `, 'created DESC', 50);
   }
 
   /** Decision pages that mention any visited key. A Confluence failure is recorded, never thrown: the gate blocks on it. */
@@ -105,7 +122,7 @@ export class JiraGraph implements GraphSource {
       const text = storageToText(p.storage);
       const date = /^\s*date\s*:\s*(\d{4}-\d{2}-\d{2})/im.exec(text)?.[1] ?? p.createdAt?.slice(0, 10);
       const rec = parseRecord(p.storage);
-      return { id: p.id, title: p.title, url: p.url, excerpt: excerptFor(text), date: (rec && !('error' in rec) && rec.date) || date, linkedKeys: mentionedKeys(text),
+      return { id: p.id, title: p.title, url: p.url, excerpt: excerptFor(text), date: (rec && !('error' in rec) && rec.date) || date, linkedKeys: mentionedKeys(text), rev: hash(text),
         ...(rec && 'error' in rec ? { recordError: rec.error } : rec ? { record: rec } : {}) };
     })).catch((e) => { this.decisionsFailed = e instanceof Error ? e.message : String(e); return []; });
     const ks = new Set(keys);

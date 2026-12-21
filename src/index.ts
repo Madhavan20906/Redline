@@ -22,13 +22,21 @@ async function deps(): Promise<Deps> {
   const w = writer(f);
   const [me, site] = await Promise.all([w.myself(), w.siteUrl()]);
   return { graph: new JiraGraph(forgeClient(f), site), store, writer: w, me: { accountId: me.accountId, name: me.displayName }, site, source: 'jira', graphEvidence: readGraphEvidence,
+    appGraph: () => new JiraGraph(forgeClient(api.asApp()), site),
+    exists: async (key) => (await api.asApp().requestJira(route`/rest/api/3/issue/${key}?fields=summary`)).status !== 404,
     fetchText: async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); },
     changelog: async (key) => {
       if (!/^[A-Z][A-Z0-9_]+-\d+$/.test(key)) return [];
-      const r = await f.requestJira(route`/rest/api/3/issue/${key}/changelog?maxResults=100`);
-      if (!r.ok) return [];
-      const j = await r.json() as { values?: { created: string; author?: { displayName?: string }; items?: { field: string; fromString?: string; toString?: string }[] }[] };
-      return (j.values ?? []).flatMap((h) => (h.items ?? []).map((i) => ({ at: new Date(h.created).toISOString(), author: h.author?.displayName ?? 'someone', field: i.field, from: i.fromString ?? undefined, to: i.toString ?? undefined })));
+      type Entry = { created: string; author?: { displayName?: string }; items?: { field: string; fromString?: string; toString?: string }[] };
+      const all: Entry[] = [];
+      for (let last = false; !last;) {
+        const r = await f.requestJira(route`/rest/api/3/issue/${key}/changelog?maxResults=100&startAt=${all.length}`);
+        if (!r.ok) throw new HttpError(r.status, `Reading the history of ${key}`, '');     // said in the answer, never shown as "no edits"
+        const j = await r.json() as { values?: Entry[]; isLast?: boolean };
+        all.push(...(j.values ?? []));
+        last = j.isLast !== false || !j.values?.length;
+      }
+      return all.flatMap((h) => (h.items ?? []).map((i) => ({ at: new Date(h.created).toISOString(), author: h.author?.displayName ?? 'someone', field: i.field, from: i.fromString ?? undefined, to: i.toString ?? undefined })));
     } };
 }
 
@@ -61,6 +69,7 @@ function action(name: string, run: (d: Deps, issueKey: string, payload: Record<s
 action('load', (d, k) => svc.buildPanel(d, k));
 action('sign', (d, k, p) => svc.sign(d, k, p.role, p));
 action('verdict', (d, k, p) => svc.verdict(d, k, p.decisionId, p.verdict, p));
+action('acceptTest', (d, k, p) => svc.acceptRerun(d, k, p.testKey, p));
 action('approve', (d, k, p) => svc.approve(d, k, p));
 action('sendReview', (d, k) => svc.sendReview(d, k));
 action('loadSample', (d, k, _p, ctx) => {
@@ -86,7 +95,8 @@ function adminAction(name: string, run: (d: admin.AdminDeps, payload: Record<str
     }
   });
 }
-adminAction('adminLoad', (d, p) => admin.load(d, p.projectKey));
+adminAction('adminLoad', (d, p) => admin.load(d, p.projectKey, p.groupQuery));
+adminAction('adminSaveEvidence', (d, p) => admin.saveEvidence(d, p.projectKey, p.evidence, p.version));
 adminAction('adminSave', (d, p) => admin.save(d, p.projectKey, p.roles, p.version));
 adminAction('adminMigrate', (d, p) => admin.migrate(d, p.projectKey, p.dryRun));
 /** "Run as agent": the MCP tools, run from the settings page with the admin's own permissions, output shown verbatim. */

@@ -2,8 +2,10 @@
 import { route } from '@forge/api';
 import { RedlineError } from './engine/walk';
 import { Role } from './engine/model';
-import { RoleMap } from './engine/policy';
-import { propertyFromLabels, readTyped, SAFETY_PROPERTY, SafetyProperty } from './engine/schema';
+import { RoleMap, SafetyPolicy } from './engine/policy';
+import { checkEvidenceUrl, EvidenceSource } from './engine/evidence';
+import { policyFor } from './service';
+import { labelFindings, propertyFromLabels, readTyped, SAFETY_PROPERTY, SafetyProperty } from './engine/schema';
 import { Fetchers, HttpError } from './graph/client';
 import type { store as realStore } from './store';
 
@@ -17,7 +19,7 @@ async function json<T>(res: { ok: boolean; status: number; json(): Promise<unkno
 
 export interface AdminDeps {
   f: Fetchers;
-  store: Pick<typeof realStore, 'roles' | 'saveRoles'>;
+  store: Pick<typeof realStore, 'roles' | 'saveRoles' | 'policy' | 'savePolicy' | 'sample'>;
   me: { accountId: string; name: string };
 }
 
@@ -28,16 +30,34 @@ export async function requireAdmin(f: Fetchers) {
   if (!r.permissions.ADMINISTER?.havePermission) throw new RedlineError('forbidden', 'Only Jira admins can change Redline settings.');
 }
 
-export async function load(d: AdminDeps, projectKey?: unknown) {
+async function allProjects(f: Fetchers) {
+  const out: { key: string; name: string }[] = [];
+  for (let last = false; !last && out.length < 5000;) {
+    const page = await json<{ values: { key: string; name: string }[]; isLast?: boolean }>(
+      await f.requestJira(route`/rest/api/3/project/search?maxResults=100&orderBy=key&startAt=${out.length}`), 'Listing projects');
+    out.push(...page.values.map((p) => ({ key: p.key, name: p.name })));
+    last = page.isLast !== false || !page.values.length;
+  }
+  return out;
+}
+
+/** groupQuery: Jira returns at most 100 groups at a time, so larger sites search by name. */
+export async function load(d: AdminDeps, projectKey?: unknown, groupQuery?: unknown) {
   await requireAdmin(d.f);
-  const [projects, groups] = await Promise.all([
-    json<{ values: { key: string; name: string }[] }>(await d.f.requestJira(route`/rest/api/3/project/search?maxResults=100&orderBy=key`), 'Listing projects'),
-    json<{ groups: { name: string }[] }>(await d.f.requestJira(route`/rest/api/3/groups/picker?maxResults=100`), 'Listing groups'),
+  const query = typeof groupQuery === 'string' ? groupQuery.trim().slice(0, 100) : '';
+  const [projects, groups, sample] = await Promise.all([
+    allProjects(d.f),
+    json<{ groups: { name: string }[]; total?: number }>(await d.f.requestJira(route`/rest/api/3/groups/picker?maxResults=100&caseInsensitive=true&query=${query}`), 'Listing groups'),
+    d.store.sample(),
   ]);
-  const key = typeof projectKey === 'string' && PROJECT.test(projectKey) ? projectKey : projects.values[0]?.key;
+  const first = projects.find((p) => p.key === sample?.projectKey) ?? projects[0];     // the project people are most likely here for
+  const key = typeof projectKey === 'string' && PROJECT.test(projectKey) ? projectKey : first?.key;
+  const policy = key ? await policyFor(d, key) : undefined;
   return {
-    projects: projects.values.map((p) => ({ key: p.key, name: p.name })),
+    projects,
     groups: groups.groups.map((g) => g.name).sort((a, b) => a.localeCompare(b)),
+    groupTotal: groups.total ?? groups.groups.length,
+    policy: policy ? { version: policy.version, name: policy.name, evidence: policy.evidence ?? null } : null,
     projectKey: key,
     map: key ? (await d.store.roles(key)) ?? null : null,
     setup: key ? await setupState(d, key) : null,
@@ -80,6 +100,37 @@ export async function save(d: AdminDeps, projectKey: unknown, roles: unknown, ex
   return map;
 }
 
+/** Strict: up to five named sources, each a public raw GitHub file, and a maximum age in whole days. */
+export function parseEvidence(input: unknown): SafetyPolicy['evidence'] {
+  const x = input as { maxAgeDays?: unknown; sources?: unknown } | null;
+  if (!x || typeof x !== 'object' || !Array.isArray(x.sources) || x.sources.length > 5) throw new RedlineError('bad-input', 'Send at most five evidence sources.');
+  if (!x.sources.length) return undefined;
+  const age = x.maxAgeDays;
+  if (typeof age !== 'number' || !Number.isInteger(age) || age < 1 || age > 3650) throw new RedlineError('bad-input', 'The oldest result that counts must be 1 to 3650 days.');
+  const sources = x.sources.map((s: Record<string, unknown>): EvidenceSource => {
+    const name = typeof s?.name === 'string' ? s.name.trim() : '', url = typeof s?.url === 'string' ? s.url.trim() : '';
+    if (!name || name.length > 60) throw new RedlineError('bad-input', 'Give every evidence source a name of at most 60 characters.');
+    if (s.kind !== 'junit' && s.kind !== 'alm') throw new RedlineError('bad-input', `${name}: choose JUnit XML or ALM export.`);
+    if (!checkEvidenceUrl(url) || !url.endsWith(s.kind === 'junit' ? '.xml' : '.json')) throw new RedlineError('bad-input', `${name}: use a public https://raw.githubusercontent.com link to ${s.kind === 'junit' ? 'an .xml' : 'a .json'} file.`);
+    return { name, kind: s.kind, url };
+  });
+  if (new Set(sources.map((s) => s.name)).size !== sources.length) throw new RedlineError('bad-input', 'Two evidence sources have the same name.');
+  return { maxAgeDays: age, sources };
+}
+
+export async function saveEvidence(d: AdminDeps, projectKey: unknown, input: unknown, expectedVersion: unknown) {
+  await requireAdmin(d.f);
+  if (typeof projectKey !== 'string' || !PROJECT.test(projectKey)) throw new RedlineError('bad-input', 'Which project?');
+  const evidence = parseEvidence(input);
+  const current = await policyFor(d, projectKey);
+  if (current.version !== expectedVersion) throw new RedlineError('bad-input', 'Someone else changed this policy. Reload and try again.');
+  const { evidence: _old, ...rest } = current;
+  const policy: SafetyPolicy = { ...rest, version: current.version + 1, ...(evidence ? { evidence } : {}) };
+  await d.store.savePolicy(projectKey, policy);
+  console.log('[redline-admin] evidence sources saved', { projectKey, version: policy.version, sources: evidence?.sources.length ?? 0 });
+  return { version: policy.version, name: policy.name, evidence: policy.evidence ?? null };
+}
+
 export interface MigrationItem { key: string; labels: string[]; property?: unknown }
 export interface MigrationPlan { write: { key: string; property: SafetyProperty }[]; already: string[]; conflicts: string[] }
 
@@ -88,7 +139,7 @@ export function planMigration(items: MigrationItem[]): MigrationPlan {
   const plan: MigrationPlan = { write: [], already: [], conflicts: [] };
   for (const it of items) {
     const want = propertyFromLabels(it.labels);
-    if (!want) continue;
+    if (!want) { plan.conflicts.push(...labelFindings(it.labels, it.key)); continue; }
     if (it.property === undefined || it.property === null) { plan.write.push({ key: it.key, property: want }); continue; }
     const t = readTyped(it.property, it.labels, it.key);
     if (t.findings.length) plan.conflicts.push(...t.findings);

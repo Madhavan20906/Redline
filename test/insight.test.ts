@@ -116,3 +116,13 @@ test('simulate_change answers in words and data, without touching Jira', async (
   expect(JSON.parse(t.split('\nData: ')[1]).asil).toEqual({ before: 'C', after: 'D', direction: 'up' });
   expect(calls).toEqual([]);
 });
+
+test('explain_approval names decisions by ref and says when a history could not be read', async () => {
+  const { d } = setup();
+  await approveCR1(d);
+  d.changelog = async (k) => { if (k === 'SW-1') throw new Error('403'); return []; };
+  const t = await ins.explainApproval(d, { issueKey: 'CR-1' });
+  expect(t).toContain('D-1: conflict by Lena Fischer');
+  expect(t).toContain('Jira history could not be read for SW-1');
+  expect(t).not.toContain('no edits to the approved items');
+});

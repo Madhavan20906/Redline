@@ -1,6 +1,6 @@
 // Redline settings (Jira admin page): which Jira groups may sign each role, per project.
 import { useCallback, useEffect, useState } from 'react';
-import type { RoleMap } from '../../../src/engine/policy';
+import type { RoleMap, SafetyPolicy } from '../../../src/engine/policy';
 import { Alert, Check, Lock, Mark } from './icons';
 import { Runner, RunResult } from './Runner';
 
@@ -11,8 +11,10 @@ const ROLES: { role: Role; label: string; hint: string }[] = [
   { role: 'safety-manager', label: 'Safety manager', hint: 'From ASIL C, or whenever the result is incomplete. Independent of the change author and assignee.' },
 ];
 interface Setup { roles: boolean; rolesFromSample: boolean; sample: boolean; sampleProject?: string; sampleChange?: string; agentRequests: number; lastAgentRequest?: string; connector: boolean }
-interface Loaded { projects: { key: string; name: string }[]; groups: string[]; projectKey?: string; map: RoleMap | null; setup?: Setup | null }
-export interface AdminApi { load(projectKey?: string): Promise<Loaded>; save(projectKey: string, roles: Record<Role, string[]>, version: number): Promise<RoleMap>; upgradeSample(): Promise<{ upgraded: boolean; message: string }>; migrate(projectKey: string, dryRun: boolean): Promise<Migration>; run(tool: string, input: Record<string, unknown>): Promise<RunResult>; open(key: string): void }
+type Evidence = NonNullable<SafetyPolicy['evidence']>;
+interface PolicyInfo { version: number; name: string; evidence: Evidence | null }
+interface Loaded { projects: { key: string; name: string }[]; groups: string[]; groupTotal?: number; policy?: PolicyInfo | null; projectKey?: string; map: RoleMap | null; setup?: Setup | null }
+export interface AdminApi { load(projectKey?: string, groupQuery?: string): Promise<Loaded>; saveEvidence(projectKey: string, evidence: Evidence, version: number): Promise<PolicyInfo>; save(projectKey: string, roles: Record<Role, string[]>, version: number): Promise<RoleMap>; upgradeSample(): Promise<{ upgraded: boolean; message: string }>; migrate(projectKey: string, dryRun: boolean): Promise<Migration>; run(tool: string, input: Record<string, unknown>): Promise<RunResult>; open(key: string): void }
 interface Migration { written: number; pending: number; already: number; conflicts: string[]; message: string }
 
 async function forgeAdmin(): Promise<AdminApi> {
@@ -23,7 +25,8 @@ async function forgeAdmin(): Promise<AdminApi> {
     return res as T;
   };
   return {
-    load: (projectKey) => call<Loaded>('adminLoad', { projectKey }),
+    load: (projectKey, groupQuery) => call<Loaded>('adminLoad', { projectKey, groupQuery }),
+    saveEvidence: (projectKey, evidence, version) => call<PolicyInfo>('adminSaveEvidence', { projectKey, evidence, version }),
     save: (projectKey, roles, version) => call<RoleMap>('adminSave', { projectKey, roles, version }),
     upgradeSample: () => call<{ upgraded: boolean; message: string }>('adminUpgradeSample', {}),
     migrate: (projectKey, dryRun) => call<Migration>('adminMigrate', { projectKey, dryRun }),
@@ -34,9 +37,11 @@ async function forgeAdmin(): Promise<AdminApi> {
 
 function devAdmin(): AdminApi {
   let map: RoleMap | null = null;
+  let policy: PolicyInfo = { version: 3, name: 'Redline default (example)', evidence: { maxAgeDays: 365, sources: [{ name: 'CI (JUnit)', kind: 'junit', url: 'https://raw.githubusercontent.com/acme/bms/main/ci/junit.xml' }] } };
   const groups = ['bms-owners', 'fusa-engineers', 'jira-admins', 'jira-users', 'safety-managers'];
   return {
-    load: async (k) => ({ projects: [{ key: 'BS', name: 'Battery systems' }, { key: 'KAN', name: 'Team board' }], groups, projectKey: k ?? 'BS', map,
+    saveEvidence: async (_k, evidence, version) => (policy = { ...policy, version: version + 1, evidence: evidence.sources.length ? evidence : null }),
+    load: async (k, q) => ({ groupTotal: q ? 1 : 140, policy, projects: [{ key: 'BS', name: 'Battery systems' }, { key: 'KAN', name: 'Team board' }], groups: q ? groups.filter((g) => g.includes(q)) : groups, projectKey: k ?? 'BS', map,
       setup: { roles: true, rolesFromSample: !map, sample: true, sampleProject: 'BS', sampleChange: 'BS-17', agentRequests: 3, lastAgentRequest: '2026-12-20T08:12:00Z', connector: true } }),
     run: async (tool) => { await new Promise((r) => setTimeout(r, 300)); return { tool, ms: 1840, text: DEV_OUTPUT[tool] ?? `${tool}: (dev preview has no canned output for this tool)` }; },
     open: (key) => console.info('open', key),
@@ -60,6 +65,7 @@ export function Admin() {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [query, setQuery] = useState('');
   const [migration, setMigration] = useState<Migration | null>(null);
 
   const load = useCallback(async (a: AdminApi, key?: string) => {
@@ -71,6 +77,13 @@ export function Admin() {
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   }, []);
   useEffect(() => { void (async () => { const a = import.meta.env.DEV ? devAdmin() : await forgeAdmin(); setApi(a); await load(a); })(); }, [load]);
+
+  /** Searches Jira's groups without touching what is ticked. */
+  const findGroups = async () => {
+    if (!api || !data) return;
+    setBusy(true); setError(null);
+    try { const { groups, groupTotal } = await api.load(data.projectKey, query); setData({ ...data, groups, groupTotal }); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  };
 
   const toggle = (role: Role, g: string) => setPick((p) => ({ ...p, [role]: p[role].includes(g) ? p[role].filter((x) => x !== g) : [...p[role], g] }));
   const complete = ROLES.every((r) => pick[r.role].length > 0);
@@ -106,12 +119,19 @@ export function Admin() {
             {api && data.projectKey && <Runner run={api.run} open={api.open} projectKey={data.projectKey}
               issueKey={data.setup?.sampleProject === data.projectKey && data.setup.sampleChange ? data.setup.sampleChange : `${data.projectKey}-1`} />}
             <p className="meta">{data.map ? `Version ${data.map.version}, set by ${data.map.by} on ${new Date(data.map.at).toLocaleString('en-GB')}.` : 'Not configured: nobody can sign in this project yet.'}</p>
+            {((data.groupTotal ?? 0) > data.groups.length || query) && (
+              <form className="field" onSubmit={(e) => { e.preventDefault(); void findGroups(); }}>
+                <label className="field-label" htmlFor="group-query">Find a group</label>
+                <span className="find-row"><input id="group-query" type="text" value={query} onChange={(e) => setQuery(e.target.value)} /><button type="submit" className="btn" disabled={busy}>Search</button></span>
+                <span className="meta" role="status">Showing {data.groups.length} of {data.groupTotal} groups. Groups you ticked stay ticked.</span>
+              </form>
+            )}
             {ROLES.map((r) => (
               <fieldset key={r.role} className="role-set">
                 <legend>{r.label}</legend>
                 <p className="meta">{r.hint}</p>
                 <div className="chips">
-                  {data.groups.map((g) => (
+                  {[...new Set([...pick[r.role], ...data.groups])].sort((a, b) => a.localeCompare(b)).map((g) => (
                     <label key={g} className={`chip ${pick[r.role].includes(g) ? 'chip-on' : ''}`}>
                       <input type="checkbox" checked={pick[r.role].includes(g)} onChange={() => toggle(r.role, g)} />{g}
                     </label>
@@ -126,6 +146,8 @@ export function Admin() {
               {!complete && <span className="meta">Pick at least one group for every role.</span>}
               {saved && <span className="ok"><Check size={16} />{saved}</span>}
             </div>
+            {api && data.projectKey && data.policy && <EvidenceForm key={`${data.projectKey}-${data.policy.version}`} policy={data.policy} project={data.projectKey}
+              save={async (ev) => { const policy = await api.saveEvidence(data.projectKey!, ev, data.policy!.version); setData({ ...data, policy }); }} />}
             <fieldset className="role-set">
               <legend>Sample project</legend>
               <p className="meta">If the invented sample was loaded by an older Redline, this adds the decision record tables, the superseded D-0 page and the proposed values on the sample change requests. It changes only the sample's own items.</p>
@@ -160,12 +182,47 @@ export function Admin() {
   );
 }
 
+/** Where Redline reads test results for this project. Remounted with the saved version, so the form always starts from what is stored. */
+function EvidenceForm({ policy, project, save }: { policy: PolicyInfo; project: string; save: (e: Evidence) => Promise<void> }) {
+  const [sources, setSources] = useState<Evidence['sources']>(policy.evidence?.sources ?? []);
+  const [age, setAge] = useState(String(policy.evidence?.maxAgeDays ?? 365));
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const edit = (i: number, over: Partial<Evidence['sources'][number]>) => setSources(sources.map((s, j) => (j === i ? { ...s, ...over } : s)));
+  const submit = async () => {
+    setBusy(true); setError(null);
+    try { await save({ maxAgeDays: Number(age), sources }); } catch (e) { setError(e instanceof Error ? e.message : String(e)); setBusy(false); }
+  };
+  return (
+    <form className="role-set" aria-labelledby="ev-legend" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+      <h2 id="ev-legend" className="legend">Test results</h2>
+      <p className="meta">Redline reads the latest result of each test in {project} from these files at every review: JUnit XML from CI, or an ALM export (<code>redline-alm/1</code> JSON). Both have to be public files on raw.githubusercontent.com. With no source, it reads the "Last result:" line on the test work item. Policy version {policy.version}.</p>
+      {sources.map((s, i) => (
+        <div key={i} className="source" role="group" aria-label={`Source ${i + 1}`}>
+          <label className="field"><span className="field-label">Name</span><input type="text" value={s.name} maxLength={60} required onChange={(e) => edit(i, { name: e.target.value })} /></label>
+          <label className="field"><span className="field-label">Format</span>
+            <select value={s.kind} onChange={(e) => edit(i, { kind: e.target.value as 'junit' | 'alm' })}><option value="junit">JUnit XML</option><option value="alm">ALM export</option></select></label>
+          <label className="field source-url"><span className="field-label">File URL</span><input type="text" inputMode="url" value={s.url} required placeholder="https://raw.githubusercontent.com/…" onChange={(e) => edit(i, { url: e.target.value })} /></label>
+          <button type="button" className="btn btn-sm" aria-label={`Remove source ${i + 1}`} onClick={() => setSources(sources.filter((_, j) => j !== i))}>Remove</button>
+        </div>
+      ))}
+      {sources.length > 0 && <label className="field"><span className="field-label">Oldest result that counts, in days</span><input type="text" inputMode="numeric" value={age} onChange={(e) => setAge(e.target.value)} /></label>}
+      {error && <div className="flash" role="alert"><Alert size={16} /><span>{error}</span></div>}
+      <div className="admin-actions">
+        <button type="button" className="btn" disabled={sources.length >= 5} onClick={() => setSources([...sources, { name: '', kind: 'junit', url: '' }])}>Add a source</button>
+        <button type="submit" className="btn btn-primary" disabled={busy} aria-busy={busy}>{busy ? 'Saving…' : 'Save test results'}</button>
+        <span className="meta">Saving changes the policy version, so open reviews in {project} need new sign-offs.</span>
+      </div>
+    </form>
+  );
+}
+
 /** "How would my team adopt this": four steps, each read from stored state. */
 function Checklist({ s, project }: { s: Setup; project: string }) {
   const steps = [
     { done: s.roles, label: 'Sign-off roles mapped', detail: s.rolesFromSample ? `Sample project: every role goes to whoever loaded the sample. Map Jira groups below for real use.` : s.roles ? `Groups are mapped for ${project}.` : `Map a Jira group to each role below. Until then nobody can sign in ${project}.` },
     { done: s.sample, label: 'Safety case in Jira', detail: s.sample ? `Sample loaded in ${s.sampleProject}${s.sampleChange ? `; try it on ${s.sampleChange}` : ''}.` : 'Open any work item, open Redline and click Load sample, or label your own items (safety-goal, safety-tsr, …).' },
-    { done: s.agentRequests > 0, label: 'Coding agents connected (MCP)', detail: s.agentRequests ? `${s.agentRequests} agent request${s.agentRequests > 1 ? 's' : ''} answered for ${project}${s.lastAgentRequest ? `, last ${new Date(s.lastAgentRequest).toLocaleString('en-GB')}` : ''}.` : 'An org admin turns on "Expose tools to MCP-compatible apps" for both Redline rows in Atlassian Administration → Connected apps. Or try the tools right here with Run as agent.' },
+    { done: s.agentRequests > 0, label: 'Coding agents connected (MCP)', detail: s.agentRequests ? `${s.agentRequests} agent request${s.agentRequests > 1 ? 's' : ''} answered for ${project}${s.lastAgentRequest ? `, last ${new Date(s.lastAgentRequest).toLocaleString('en-GB')}` : ''}.` : 'An org admin turns on "Expose tools to MCP-compatible apps" for the Redline app in Atlassian Administration → Connected apps. Or try the tools right here with Run as agent.' },
     { done: s.connector, label: 'Evidence connector (Teamwork Graph)', detail: s.connector ? 'Connected: reviews read evidence back from the Teamwork Graph.' : 'Atlassian Administration → Connectors → Redline safety evidence → Connect, with your evidence register URL.' },
   ];
   const done = steps.filter((x) => x.done).length;

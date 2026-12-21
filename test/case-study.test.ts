@@ -15,8 +15,8 @@ function caseGraph(asil: Asil | undefined) {
     n('FSR-A', 'fsr', 'BMS shall not open the HV contactors without a confirmed fault'),
     n('TSR-A', 'tsr', 'A BMS controller restart shall restore the HV path within N ms'),
     n('SW-A', 'swreq', 'BMS restart handling', { files: ['src/bms/restart.c'] }),
-    n('T-A1', 'test', 'HIL: forced BMS reset while driving keeps propulsion'),
-    n('T-A2', 'test', 'SIL: restart under diagnostic-request load'),
+    n('T-A1', 'test', 'HIL: forced BMS reset while driving keeps propulsion', { lastResult: 'passed' }),
+    n('T-A2', 'test', 'SIL: restart under diagnostic-request load', { lastResult: 'passed' }),
     n('CR-R', 'change', 'Remedy: update BMS restart handling'),
   ], [['SG-A', 'H-A'], ['FSR-A', 'SG-A'], ['TSR-A', 'FSR-A'], ['SW-A', 'TSR-A'], ['T-A1', 'SW-A'], ['T-A2', 'SW-A'], ['CR-R', 'SW-A']]);
 }

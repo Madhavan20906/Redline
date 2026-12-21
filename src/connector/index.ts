@@ -10,7 +10,8 @@ import { checkRegisterUrl, parseRegister, removedIds, toObject } from './evidenc
 
 type Request = { action?: 'CREATED' | 'UPDATED' | 'DELETED'; connectionId: string; configProperties?: { registerUrl?: string } };
 interface SyncResult { at: string; records: number; accepted: number; rejected: number; skipped: string[]; deleted: number; unlinked: string[]; error?: string }
-interface State { registerUrl: string; ids: string[]; rootTaskId?: string; lastScanId?: string; last?: SyncResult }
+/** links: record id → the work items it was linked to, so a review reads back only the records about it. */
+interface State { registerUrl: string; ids: string[]; links?: Record<string, string[]>; rootTaskId?: string; lastScanId?: string; last?: SyncResult }
 
 const key = (connectionId: string) => `twg:${connectionId}`;
 const BATCH = 100;
@@ -44,22 +45,33 @@ export async function sync(connectionId: string, state: State): Promise<SyncResu
     if (!keys.size) unlinked.push(r.id);
     objects.push(toObject(state.registerUrl, r, [...keys].sort(), seq));
   }
+  // Remember every id before writing any: a run that dies half-way must still be able to delete what it added.
+  const ids = reg.records.map((r) => r.id);
+  await kvs.set(key(connectionId), { ...state, ids: [...new Set([...state.ids, ...ids])] });
+  const problems: string[] = [];
   let accepted = 0, rejected = 0;
   for (let i = 0; i < objects.length; i += BATCH) {
     const res = await retry(() => graph.setObjects({ connectionId, objects: objects.slice(i, i + BATCH) as never }));
     const rej = res.results?.rejected ?? [];
     accepted += res.results?.accepted?.length ?? 0;
     rejected += rej.length;
+    if (!res.success && !rej.length) problems.push('The Teamwork Graph refused a batch of records.');
     if (!res.success || rej.length) console.error('[redline-twg] setObjects batch problem', { batch: i / BATCH + 1, rejected: rej.length, error: res.error });
   }
-  const gone = removedIds(state.ids, reg.records.map((r) => r.id));
+  if (rejected) problems.push(`The Teamwork Graph rejected ${rejected} of ${objects.length} records.`);
+  const gone = removedIds(state.ids, ids);
+  let kept: string[] = [];
   if (gone.length) {
     const del = await retry(() => graph.deleteObjectsByExternalId({ connectionId, objectType: 'atlassian:document', externalIds: gone }));
-    if (!del.success) console.error('[redline-twg] delete failed', { count: gone.length, error: del.error });
+    if (!del.success) {
+      kept = gone;                                   // still in the graph: try again next time
+      problems.push(`${gone.length} removed record${gone.length === 1 ? '' : 's'} could not be deleted from the Teamwork Graph.`);
+      console.error('[redline-twg] delete failed', { count: gone.length, error: del.error });
+    }
   }
-  const result: SyncResult = { at: new Date().toISOString(), records: reg.records.length, accepted, rejected, skipped: reg.skipped, deleted: gone.length, unlinked };
-  await kvs.set(key(connectionId), { ...state, ids: reg.records.map((r) => r.id), last: result });
-  console.log('[redline-twg] sync', { records: result.records, accepted, rejected, skipped: reg.skipped.length, deleted: gone.length, unlinked: unlinked.length, ms: Date.now() - started });
+  const result: SyncResult = { at: new Date().toISOString(), records: reg.records.length, accepted, rejected, skipped: reg.skipped, deleted: gone.length - kept.length, unlinked, ...(problems.length ? { error: problems.join(' ') } : {}) };
+  await kvs.set(key(connectionId), { ...state, ids: [...ids, ...kept], links: Object.fromEntries(objects.map((o) => [o.id, o.associations?.set?.flatMap((a) => a.values) ?? []])), last: result });
+  console.log('[redline-twg] sync', { records: result.records, accepted, rejected, skipped: reg.skipped.length, deleted: result.deleted, unlinked: unlinked.length, ms: Date.now() - started });
   return result;
 }
 
@@ -85,14 +97,14 @@ export async function onConnectionChange(request: Request) {
     const state: State = { ids: [], ...before, registerUrl: checkRegisterUrl(request.configProperties?.registerUrl) };
     state.rootTaskId ??= crypto.randomUUID();
     await kvs.set(key(connectionId), state);
-    await sync(connectionId, state);
     const sched = await graph.scheduleOrUpdateTask({
       connectionId,
       scheduleInterval: { value: 6, timeUnit: 'hours' },
       task: { taskId: state.rootTaskId, taskType: types.FORGE_TASK_TYPES.ENTITY_INGESTION_FULL },
     });
     if (sched.error) console.error('[redline-twg] schedule failed', { error: sched.error });
-    return { success: true };
+    const done = await sync(connectionId, state);        // after scheduling: a first sync that fails is retried
+    return done.error ? { success: false, message: `${done.error} Redline tries again every 6 hours.` } : { success: true };
   } catch (e) {
     console.error('[redline-twg] connection change failed', { action, error: e instanceof Error ? e.message : 'error' });
     return { success: false, message: e instanceof Error ? e.message : 'Sync failed.' };
@@ -107,7 +119,8 @@ export async function taskRunner({ taskId, scanId, taskExecutionId, connectionId
   if (!state) { await report('failure', 'ENTITY_NOT_FOUND'); return { success: false }; }
   if (state.lastScanId === scanId) { await report('success'); return { success: true }; }   // at-least-once delivery
   try {
-    await sync(connectionId, state);
+    const done = await sync(connectionId, state);
+    if (done.error) throw new Error(done.error);
     await kvs.set(key(connectionId), { ...((await kvs.get(key(connectionId))) as State), lastScanId: scanId });
     await report('success');
     return { success: true };

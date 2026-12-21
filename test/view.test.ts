@@ -2,10 +2,10 @@ import { analyze } from '../src/engine/walk';
 import { MemoryGraph } from '../src/engine/memory';
 import { SAMPLE_DECISIONS, SAMPLE_ITEMS } from '../src/seed/sample';
 import { sampleDecision } from '../src/seed/content';
-import { gate, impactTree, PanelData, signoffRows } from '../src/panel/view';
+import { gate, impactTree, openTests, PanelData, signoffRows } from '../src/panel/view';
 
 const graph = () => new MemoryGraph(
-  SAMPLE_ITEMS.map((i) => ({ key: i.ref, kind: i.kind, summary: i.summary, asil: i.asil, files: i.files })),
+  SAMPLE_ITEMS.map((i) => ({ key: i.ref, kind: i.kind, summary: i.summary, asil: i.asil, files: i.files, lastResult: /^Last result: (.*)$/m.exec(i.details ?? '')?.[1] })),
   SAMPLE_ITEMS.flatMap((i) => i.links.map((l) => [i.ref, l] as [string, string])),
   SAMPLE_DECISIONS.map((d) => sampleDecision(d)),
 );
@@ -29,6 +29,18 @@ test('CR-1 gate: blocked until three sign-offs and a verdict on D-1', async () =
   expect(gate(d).canApprove).toBe(true);
   d.decisionsReadable = false;
   expect(gate(d).reasons).toEqual(['Past decisions could not be checked.']);
+});
+
+test('a test with no result that counts blocks approval until someone accepts that it is re-run; a failed one cannot be accepted', async () => {
+  const signed = { signatures: [sig('owner'), sig('safety-engineer'), sig('safety-manager')], verdicts: { 'D-1': { verdict: 'conflict' as const, by: 'Me', at: '' } } };
+  const d = await panel('CR-1', signed);
+  d.result.reverify = d.result.reverify.map((t) => (t.key === 'T-2' ? { ...t, lastResult: undefined } : t));
+  expect(openTests(d).map((t) => t.key)).toEqual(['T-2']);
+  expect(gate(d).reasons.join(' ')).toMatch(/T-2 has no passing result that counts/);
+  d.accepted = { 'T-2': { by: 'Me', at: '' } };
+  expect(gate(d).canApprove).toBe(true);
+  d.result.reverify = d.result.reverify.map((t) => (t.key === 'T-2' ? { ...t, lastResult: 'failed' } : t));
+  expect(gate(d).reasons.join(' ')).toMatch(/failed for T-2/);
 });
 
 test('truncated result requires a safety manager even at ASIL B', async () => {

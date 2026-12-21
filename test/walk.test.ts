@@ -38,7 +38,7 @@ describe('acceptance (brief)', () => {
     expect(r.gaps.find((g) => g.type === 'no-goal')?.message)
       .toBe('SW-3 has no path to any safety goal — manual review required.');
     expect(r.gaps.some((g) => g.type === 'unverified' && g.key === 'SW-3')).toBe(true);
-    expect(r.signoffs).toEqual(['owner', 'safety-engineer']);
+    expect(r.signoffs).toEqual(['owner', 'safety-engineer', 'safety-manager']);   // unknown level: everyone
   });
 
   test('src/ui/theme.c → not in the safety case (never "safe")', async () => {
@@ -140,6 +140,8 @@ describe('invariants on random safety cases', () => {
           if (s.kind === 'test') below.add(s.key);
           if (s.kind === 'goal') above.add(s.key);
         }
+        // A requirement below the change can serve other goals too.
+        for (const k of [...below]) if (['fsr', 'tsr', 'swreq', 'hwreq'].includes(graph.get(k)!.kind)) (await reach(graph, graph.get(k)!, 'up')).forEach((x) => above.add(x));
         for (const t of r.reverify) expect(below.has(t.key)).toBe(true);
         const expectedTests = [...below].filter((k) => graph.get(k)!.kind === 'test').sort();
         expect(keys(r.reverify).sort()).toEqual(expectedTests);
@@ -150,6 +152,23 @@ describe('invariants on random safety cases', () => {
       }
     });
   }
+});
+
+test('a requirement below the change that also serves a higher goal raises the ASIL', async () => {
+  const g = sampleGraph();
+  g.add({ key: 'SG-9', kind: 'goal', summary: 'other goal', asil: 'D' }); g.add({ key: 'TSR-9', kind: 'tsr', summary: 'other' });
+  g.link('TSR-9', 'SG-9'); g.link('SW-1', 'TSR-9');
+  const r = await analyze(g, { changeKey: 'CR-1' });
+  expect(r.highestAsil).toBe('D');
+  expect(keys(r.goals)).toContain('SG-9');
+});
+
+test('an item the person cannot read is a gap, and one unlinked start item keeps the sign-offs of an unknown level', async () => {
+  const g = Object.assign(sampleGraph(), { unreadable: new Set(['SG-X']) });
+  const r = await analyze(g, { changeKey: 'CR-1' });
+  expect(r.gaps).toEqual([expect.objectContaining({ type: 'unresolved', key: 'SG-X' })]);
+  const mixed = sampleGraph(); mixed.unlink('CR-1', 'TSR-1'); mixed.link('CR-1', 'TSR-2'); mixed.link('CR-1', 'SW-3');
+  expect((await analyze(mixed, { changeKey: 'CR-1' })).signoffs).toContain('safety-manager');   // B alone would need two
 });
 
 describe('project-wide gaps', () => {
@@ -180,7 +199,7 @@ describe('helpers', () => {
   });
   test('signoffs and approval gate', () => {
     expect(requiredSignoffs('QM')).toEqual(['owner']);
-    expect(requiredSignoffs(undefined)).toEqual(['owner', 'safety-engineer']);
+    expect(requiredSignoffs(undefined)).toEqual(['owner', 'safety-engineer', 'safety-manager']);
     const req = requiredSignoffs('D');
     expect(approvalState(req, [{ role: 'owner', by: 'a', at: '' }])).toEqual({ canApprove: false, missing: ['safety-engineer', 'safety-manager'] });
     expect(approvalState(req, req.map((role) => ({ role, by: 'x', at: '' }))).canApprove).toBe(true);

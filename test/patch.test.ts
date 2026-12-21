@@ -1,15 +1,16 @@
 // Patch-aware mapping: real sample diffs and trace map from sample-repo/, the fake site, the real engine.
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { globMatch, mapAge, parseDiff, parseTraceMap, symbolsOf } from '../src/engine/patch';
+import { globMatch, mapAge, parseDiff, parseTraceMap, symbolsOf, unstatedValues } from '../src/engine/patch';
 import { assessPatch, checkPatch } from '../src/agent/patch';
 import { JiraGraph } from '../src/graph/jira';
 import { fakeSite, setup } from './fixtures';
 
 const repo = (p: string) => readFileSync(join(__dirname, '../sample-repo', p), 'utf8');
 const site = fakeSite();
-// The sample map names the demo site's keys (SW-1 = BS-11 …); point it at the fake site's keys instead.
-const MAP = repo('redline.trace.json').replace(/BS-11/g, site.key('SW-1')).replace(/BS-12/g, site.key('SW-2')).replace(/BS-13/g, site.key('SW-3'));
+// The map in the repo names the sample's refs; point it at the fake site's keys, as someone with their own case would.
+const REFS = repo('redline.trace.json');
+const MAP = REFS.replace(/"SW-(\d)"/g, (_, n) => `"${site.key(`SW-${n}`)}"`);
 const NOW = new Date('2026-12-20T00:00:00Z');
 function deps() { const { d } = setup(); d.graph = new JiraGraph(site.client); return d; }
 const run = (diff: string, extra: Record<string, unknown> = {}) => assessPatch(deps(), { diff: repo(`changes/${diff}`), traceMap: MAP, ...extra }, NOW);
@@ -51,6 +52,14 @@ test('cutoff.c macro raise: MAPPED at symbol level → ASIL C, T-1/T-2, D-1 HIGH
   expect(a.decisions).toEqual([expect.objectContaining({ ref: 'D-1', priority: 'high' })]);
   expect(a.history).toEqual(['D-0']);
   expect(a.signoffs).toEqual(['Owner', 'Safety engineer', 'Safety manager']);
+});
+
+test('the repo map works as shipped: SW-1… are read as the items the loader made here; a real item with that key wins', async () => {
+  const d = deps();
+  const as = (x: typeof d) => assessPatch(x, { diff: repo('changes/cutoff-raise.diff'), traceMap: REFS }, NOW);
+  expect((await as(d)).findings.join(' ')).toMatch(/SW-1/);                       // no sample here: unresolved, never ignored
+  await d.store.saveSample({ projectKey: 'BMS', keys: { 'SW-1': site.key('SW-1') }, changeKey: 'x' } as never);
+  expect(await as(d)).toMatchObject({ requirements: [site.key('SW-1')], findings: [], asil: 'C' });
 });
 
 test('an unmapped hunk in a mapped safety file → REQUIRES_REVIEW, never cleared by the filename', async () => {
@@ -108,4 +117,46 @@ test('bad input is refused with an actionable message; output carries structured
   const text = await checkPatch(deps(), { diff: repo('changes/supervisor-fallback.diff'), traceMap: MAP });
   const data = JSON.parse(text.split('\nData: ')[1]);
   expect(data).toMatchObject({ schema: 'redline-check-patch/1', verdict: 'CHANGE_REQUEST_REQUIRED' });
+});
+
+describe('the diff parser accounts for every line', () => {
+  const head = 'diff --git a/a.c b/a.c\n--- a/a.c\n+++ b/a.c\n';
+  test('a removed line that looks like a file header stays a removed line', () => {
+    const [f] = parseDiff(`${head}@@ -1,2 +1,1 @@\n--- decrement\n keep\n`);
+    expect(f.hunks[0].lines).toEqual(['--- decrement', ' keep']);
+  });
+  test('wrong hunk counts, binary files and headerless hunks are refused, not skipped', () => {
+    expect(() => parseDiff(`${head}@@ -1,1 +1,1 @@\n-a\n+b\n+c\n`)).toThrow(/longer than its @@ header/);
+    expect(() => parseDiff(`${head}@@ -1,3 +1,3 @@\n-a\n+b\n`)).toThrow(/@@ header/);
+    expect(() => parseDiff(`${head}@@ -1,1 +1,2 @@\n-a\n-b\n+c\n+d\n`)).toThrow(/does not match the line counts/);
+    expect(() => parseDiff('diff --git a/a.bin b/a.bin\nBinary files a/a.bin and b/a.bin differ\n')).toThrow(/binary file/);
+    expect(() => parseDiff('@@ -1 +1 @@\n-a\n+b\n')).toThrow(/no ---\/\+\+\+ file header/);
+  });
+  test('renames and mode changes without a hunk are kept', () => {
+    const [f] = parseDiff('diff --git a/src/charge/cutoff.c b/src/charge/limit.c\nsimilarity index 100%\nrename from src/charge/cutoff.c\nrename to src/charge/limit.c\n');
+    expect(f).toMatchObject({ path: 'src/charge/limit.c', oldPath: 'src/charge/cutoff.c', meta: ['rename from src/charge/cutoff.c', 'rename to src/charge/limit.c'] });
+  });
+});
+
+test('renaming a safety file away still reaches its requirement; a map that leaves one out is corrected and reported', async () => {
+  const rename = 'diff --git a/src/charge/cutoff.c b/src/charge/limit.c\nrename from src/charge/cutoff.c\nrename to src/charge/limit.c\n';
+  expect((await assessPatch(deps(), { diff: rename }, NOW)).requirements).toEqual([site.key('SW-1')]);
+  const empty = { ...JSON.parse(MAP), mappings: [{ requirement: site.key('SW-3'), files: ['src/charge/cutoff.c'] }] };
+  const a = await run('cutoff-raise.diff', { traceMap: empty });
+  expect(a.requirements).toContain(site.key('SW-1'));
+  expect(a.findings.join(' ')).toMatch(/The trace map leaves out/);
+});
+
+test('a stated value is only believed when an added line contains it, in any thousandfold unit', () => {
+  const files = parseDiff(repo('changes/cutoff-raise.diff'));
+  expect(unstatedValues([{ parameter: 'v', value: 4.25, unit: 'V' }], files)).toEqual([]);
+  expect(unstatedValues([{ parameter: 'v', value: 4.1, unit: 'V' }], files)).toHaveLength(1);
+});
+
+test('tests carry their state; a check outside the case is logged under the project of the trace map', async () => {
+  const d = deps();
+  const a = await assessPatch(d, { diff: repo('changes/cutoff-raise.diff'), traceMap: MAP }, NOW);
+  expect(a.tests.every((t) => t.state && t.detail)).toBe(true);
+  await checkPatch(d, { diff: repo('changes/theme-colour.diff'), traceMap: MAP });
+  expect(await d.store.firewall('BMS')).toEqual([expect.objectContaining({ decision: 'NOT_JUDGED', verdict: 'NOT_IN_SAFETY_CASE' })]);
 });

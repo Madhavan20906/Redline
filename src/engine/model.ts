@@ -37,6 +37,7 @@ export interface SafetyNode {
   decomposedFrom?: Asil;  // ASIL decomposition: this item is ASIL asil(decomposedFrom)...
   partner?: string;       // ...together with this item
   url?: string;
+  rev?: string;           // hash of the item's description: rewording a signed requirement voids the sign-offs
 }
 
 import type { DecisionRecord, Priority, Proposal } from './conflicts';
@@ -50,6 +51,7 @@ export interface Decision {
   linkedKeys: string[];   // issue keys this decision is linked to / mentions
   record?: DecisionRecord;  // structured record table on the page
   recordError?: string;     // a record table that could not be trusted
+  rev?: string;             // hash of the page text
   priority?: Priority;      // set by the engine: high = an accepted limit is exceeded
   reason?: string;          // why it has that priority
 }
@@ -61,6 +63,8 @@ export interface GraphSource {
   /** Software/hardware requirements whose Files: list contains this path. */
   requirementsForFile(path: string): Promise<SafetyNode[]>;
   decisionsFor(keys: string[]): Promise<Decision[]>;
+  /** Items a retrieved link points to that could not be read. Each becomes an UNRESOLVED gap. */
+  unreadable?: ReadonlySet<string>;
 }
 
 export type Role = 'owner' | 'safety-engineer' | 'safety-manager';
@@ -78,6 +82,7 @@ export interface ImpactResult {
   input: { changeKey?: string; filePath?: string };
   relevance: 'safety-relevant' | 'unknown' | 'not-in-safety-case';
   highestAsil?: Asil;
+  change?: SafetyNode;      // the work item analysed, when there is one
   start: SafetyNode[];
   goals: SafetyNode[];
   hazards: SafetyNode[];

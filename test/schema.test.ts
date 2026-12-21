@@ -125,3 +125,12 @@ test('oracle extension: properties-only and labels-only Jira data give identical
   expect(compared).toBe(150);
   expect(withGoals).toBeGreaterThan(75);   // not vacuous: most cases reach a goal
 });
+
+test('two ASIL or kind labels: the highest is used, approval is blocked, and migration copies neither', () => {
+  const r = readTyped(undefined, ['safety-goal', 'asil-a', 'asil-d'], 'G-1');
+  expect(r).toMatchObject({ asil: 'D', findings: [expect.stringContaining('more than one ASIL label')] });
+  expect(readTyped(undefined, ['safety-goal', 'safety-tsr'], 'G-1').findings[0]).toContain('more than one kind');
+  const plan = planMigration([{ key: 'G-1', labels: ['safety-goal', 'asil-a', 'asil-d'] }]);
+  expect(plan.write).toEqual([]);
+  expect(plan.conflicts.join(' ')).toContain('G-1');
+});

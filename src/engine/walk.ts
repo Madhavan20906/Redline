@@ -79,12 +79,13 @@ export async function analyze(
 ): Promise<ImpactResult> {
   const ex = new Explorer(src, opts.cap ?? NODE_CAP);
   const gaps: Gap[] = [];
-  let start: SafetyNode[] = [];
+  let start: SafetyNode[] = [], item: SafetyNode | undefined;
 
   if (input.changeKey) {
     const change = await src.node(input.changeKey);
     if (!change) throw new RedlineError('not-found', `Issue ${input.changeKey} was not found or Redline cannot read it.`);
     ex.remember(change);
+    item = change;
     start = change.kind === 'change' ? await ex.neighbours(change) : [change];
   } else if (input.filePath) {
     start = (await src.requirementsForFile(input.filePath)).filter(inCase);
@@ -97,8 +98,10 @@ export async function analyze(
   start.forEach((n) => ex.remember(n));
   start.sort(byKey);
 
-  const up = await ex.closure(start, 'up');
+  // Down first, then up from everything reached: a requirement below the change may also serve another, higher
+  // safety goal, and changing it affects that goal too. Tests are not a way up: re-running one changes nothing else.
   const down = await ex.closure(start, 'down');
+  const up = await ex.closure([...start, ...[...down.values()].filter(isReq)], 'up');
   const all = new Map<string, SafetyNode>([...start.map((n) => [n.key, n] as const), ...up, ...down]);
   const goals = [...all.values()].filter((n) => n.kind === 'goal').sort(byKey);
   const hazards = [...all.values()].filter((n) => n.kind === 'hazard').sort(byKey);
@@ -124,8 +127,9 @@ export async function analyze(
   }
 
   // Typed schema: unreadable or contradictory data, and goals without an ASIL, are UNRESOLVED (never guessed).
-  for (const n of all.values()) for (const message of n.findings ?? []) gaps.push({ type: 'unresolved', key: n.key, message });
+  for (const n of new Map([...(item ? [[item.key, item] as const] : []), ...all]).values()) for (const message of n.findings ?? []) gaps.push({ type: 'unresolved', key: n.key, message });
   for (const g of goals) if (!g.asil) gaps.push({ type: 'unresolved', key: g.key, message: `${g.key} is a safety goal with no ASIL, so the required sign-offs can't be worked out.` });
+  for (const key of src.unreadable ?? []) gaps.push({ type: 'unresolved', key, message: `${key} is linked to this safety case, but Redline can't read it with your permissions. It may carry a higher ASIL.` });
   // Structure: an ASIL decomposition must name a partner that decomposes the same ASIL into a valid pair.
   for (const n of [...all.values()].filter((x) => x.decomposedFrom)) {
     const p = all.get(n.partner!) ?? await src.node(n.partner!);
@@ -142,13 +146,17 @@ export async function analyze(
 
   const visitedKeys = [...all.keys()];
   const found = visitedKeys.length ? await src.decisionsFor(visitedKeys) : [];
-  const proposals = input.changeKey ? (await src.node(input.changeKey))?.proposals ?? [] : [];
-  const { decisions, history } = triage(found, proposals);
+  const { decisions, history } = triage(found, item?.proposals ?? []);
+
+  // Any item with no path to a goal has an unknown level, whatever the others reach: it needs those sign-offs too.
+  const matrix = opts.matrix ?? DEFAULT_MATRIX;
+  const roles = new Set([...requiredSignoffs(highestAsil, matrix), ...(gaps.some((g) => g.type === 'no-goal') ? requiredSignoffs(undefined, matrix) : [])]);
 
   return {
     input,
     relevance,
     highestAsil,
+    ...(item ? { change: item } : {}),
     start,
     goals,
     hazards,
@@ -157,7 +165,7 @@ export async function analyze(
     decisions,
     history,
     links: ex.links(new Set(all.keys())),
-    signoffs: relevance === 'not-in-safety-case' ? [] : requiredSignoffs(highestAsil, opts.matrix ?? DEFAULT_MATRIX),
+    signoffs: relevance === 'not-in-safety-case' ? [] : (['owner', 'safety-engineer', 'safety-manager'] as const).filter((r) => roles.has(r)),
     owners: [...new Set(start.map((n) => n.owner).filter((o): o is string => !!o))],
     gaps,
     truncated: ex.truncated,

@@ -6,6 +6,7 @@ export interface Api {
   load(): Promise<PanelData>;
   sign(role: Role): Promise<PanelData>;
   verdict(decisionId: string, verdict: Verdict): Promise<PanelData>;
+  acceptTest(testKey: string): Promise<PanelData>;
   approve(): Promise<PanelData>;
   sendReview(): Promise<PanelData>;
   loadSample(): Promise<PanelData>;
@@ -32,6 +33,7 @@ async function forgeApi(): Promise<Api> {
     load: () => call('load'),
     sign: (role) => write('sign', { role }),
     verdict: (decisionId, verdict) => write('verdict', { decisionId, verdict }),
+    acceptTest: (testKey) => write('acceptTest', { testKey }),
     approve: () => write('approve'),
     sendReview: () => call('sendReview'),
     loadSample: () => call('loadSample'),

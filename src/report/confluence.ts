@@ -1,6 +1,7 @@
 // The Confluence impact report: a printable audit record in storage format (XHTML).
 import { Asil } from '../engine/model';
 import { ROLE_LABEL } from '../engine/signoffs';
+import { testState } from '../engine/evidence';
 import { gate, impactTree, PanelData, signoffRows } from '../panel/view';
 import { asilLabel, caveats, decisionRef } from './text';
 
@@ -70,7 +71,7 @@ export function reportBody({ data: d, changeSummary, issueUrl, version, generate
   if (r.history?.length) out.push(`<p>History (superseded, not conflicts): ${r.history.map((x) => x.url ? `<a href="${esc(x.url)}">${esc(decisionRef(x.title))}</a>` : esc(decisionRef(x.title))).join(', ')}.</p>`);
 
   out.push('<h2>Tests</h2>');
-  out.push(r.reverify.length ? table(head('Test', 'Name', 'Last result'), r.reverify.map((t) => row(key(t.key), esc(t.summary), esc(r.evidence?.[t.key] ? `${r.evidence[t.key].state}: ${r.evidence[t.key].detail}` : t.lastResult ?? '—'))))
+  out.push(r.reverify.length ? table(head('Test', 'Name', 'Last result'), r.reverify.map((t) => row(key(t.key), esc(t.summary), esc(`${testState(t, r.evidence).state}: ${testState(t, r.evidence).detail}${d.accepted?.[t.key] ? ` ${d.accepted[t.key].by} accepted on ${fmt(d.accepted[t.key].at)} that it is re-run before release.` : ''}`))))
     : '<p>No test sits below the changed items.</p>');
 
   out.push('<h2>Sign-offs</h2>');

@@ -60,14 +60,21 @@ export function atlassianClient(get: Get): AtlassianClient {
       return out.slice(0, max);
     },
     async decisionPages() {
-      const params = new URLSearchParams({ cql: 'label = "safety-decision" and type = page', expand: 'body.storage,history', limit: '100' });
-      const body = await json<{ results: { id: string; title: string; body?: { storage?: { value?: string } }; history?: { createdDate?: string }; _links?: { webui?: string } }[]; _links?: { base?: string } }>(
-        await get('confluence', `/wiki/rest/api/content/search?${params}`), 'Confluence search');
-      const base = body._links?.base ?? '';
-      return body.results.map((p) => ({
-        id: p.id, title: p.title, storage: p.body?.storage?.value ?? '',
-        url: p._links?.webui ? base + p._links.webui : undefined, createdAt: p.history?.createdDate,
-      }));
+      type Page = { id: string; title: string; body?: { storage?: { value?: string } }; history?: { createdDate?: string }; _links?: { webui?: string } };
+      const out: RawPage[] = [];
+      let query = new URLSearchParams({ cql: 'label = "safety-decision" and type = page', expand: 'body.storage,history', limit: '100' }).toString();
+      for (let n = 1; query; n++) {
+        // A missed decision is a missed conflict, so a list too long to finish is a failure, not a shorter list.
+        if (n > 40) throw new Error('There are too many pages labelled safety-decision to check them all.');
+        const body = await json<{ results: Page[]; _links?: { base?: string; next?: string } }>(await get('confluence', `/wiki/rest/api/content/search?${query}`), 'Confluence search');
+        const base = body._links?.base ?? '';
+        out.push(...body.results.map((p) => ({
+          id: p.id, title: p.title, storage: p.body?.storage?.value ?? '',
+          url: p._links?.webui ? base + p._links.webui : undefined, createdAt: p.history?.createdDate,
+        })));
+        query = body._links?.next?.split('?')[1] ?? '';
+      }
+      return out;
     },
   };
 }

@@ -1,6 +1,6 @@
 // External test evidence: JUnit + ALM parsing, state resolution, and the gate failing closed.
 import { readFileSync } from 'fs';
-import { parseAlm, parseJUnit, resolveEvidence, checkEvidenceUrl, LoadedSource } from '../src/engine/evidence';
+import { parseAlm, parseJUnit, resolveEvidence, checkEvidenceUrl, LoadedSource, testState } from '../src/engine/evidence';
 import { DEFAULT_POLICY, SAMPLE_POLICY } from '../src/engine/policy';
 import type { SafetyNode } from '../src/engine/model';
 import { gate } from '../src/panel/view';
@@ -94,4 +94,23 @@ describe('panel with evidence sources', () => {
     const { d } = setup();
     expect((await svc.buildPanel(d, 'CR-1')).result.evidence).toBeUndefined();
   });
+});
+
+test('JUnit: nested suites inherit the nearest timestamp, single quotes work, a cut-off file is refused', () => {
+  const xml = `<testsuites timestamp="2026-01-01T00:00:00Z"><testsuite timestamp='2026-12-01T00:00:00Z'><testsuite><testcase name='inner'><failure>x</failure></testcase></testsuite></testsuite><testsuite><testcase name="outer"/></testsuite></testsuites>`;
+  expect(parseJUnit(xml, 'X').map((r) => [r.test, r.result, r.at?.slice(0, 10)])).toEqual([['inner', 'failed', '2026-12-01'], ['outer', 'passed', '2026-01-01']]);
+  expect(() => parseJUnit(xml.slice(0, 200), 'X')).toThrow(/ends inside|not well formed/);
+  expect(parseJUnit('<testsuite><testcase name="a"><system-out><![CDATA[<failure/>]]></system-out></testcase></testsuite>', 'X')[0].result).toBe('passed');
+});
+
+test('at the same time the worst result wins, and an undated failure always counts', () => {
+  const at = '2026-12-10T00:00:00Z';
+  const state = (records: LoadedSource['records']) => resolveEvidence([t('T-1', 'x')], [{ name: 'CI', kind: 'junit', records }], NOW, 90)!['T-1'].state;
+  expect(state([{ test: 'T-1', result: 'passed', at, source: 'CI' }, { test: 'T-1', result: 'failed', at, source: 'CI' }])).toBe('FAILED');
+  expect(state([{ test: 'T-1', result: 'passed', at, source: 'CI' }, { test: 'T-1', result: 'failed', source: 'CI' }])).toBe('FAILED');
+});
+
+test('the "Last result:" line: only a plain pass passes; "not passed" and "failed" fail; nothing is missing', () => {
+  const s = (lastResult?: string) => testState({ ...t('T-1', 'x'), lastResult }).state;
+  expect([s('passed 2026-12-01'), s('not passed'), s('failed'), s('bypassed'), s(undefined)]).toEqual(['PASSED', 'FAILED', 'FAILED', 'MISSING', 'MISSING']);
 });

@@ -22,7 +22,8 @@ export function verify(pkg) {
   if (sha256(canonical(body)) !== digest) problems.push('Digest mismatch: the package was altered after Redline sealed it.');
   const s = pkg.assessment ?? {};
   const sb = { inputs: Object.fromEntries(Object.entries(s.inputs ?? {}).sort(([x], [y]) => x.localeCompare(y))), engine: s.engine, asil: s.asil, relevance: s.relevance,
-    hazards: s.hazards, goals: s.goals, affected: s.affected, tests: s.tests, decisions: s.decisions, roles: s.roles, gaps: s.gaps, truncated: s.truncated };
+    hazards: s.hazards, goals: s.goals, affected: s.affected, tests: s.tests, decisions: s.decisions, roles: s.roles, gaps: s.gaps, truncated: s.truncated,
+    ...(s.content ? { content: Object.fromEntries(Object.entries(s.content).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))) } : {}) };
   if (fnv(JSON.stringify(sb)) !== s.id) problems.push(`Assessment id ${s.id} does not match its content: the assessment was altered.`);
   (pkg.audit ?? []).forEach((e, i, all) => {
     if (!e.hash) return;

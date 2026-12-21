@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Asil, Role, SafetyNode } from '../../../src/engine/model';
 import type { PanelData, Verdict } from '../../../src/panel/view';
-import { gate, impactTree, signoffRows } from '../../../src/panel/view';
+import { gate, impactTree, openTests, signoffRows } from '../../../src/panel/view';
+import { testState } from '../../../src/engine/evidence';
 import { ROLE_LABEL } from '../../../src/engine/signoffs';
 import type { Api } from './api';
 import { getApi } from './api';
@@ -180,7 +181,7 @@ function Onboarding({ d, busy, act, open }: { d: PanelData; busy: Busy; act: Act
   const o = d.onboarding;
   const onSample = o.sampleChangeKey === d.issueKey;
   const steps = [
-    { title: 'Load the sample safety project', note: '16 work items and 3 decision pages for a battery system, all invented.', done: o.sampleLoaded },
+    { title: 'Load the sample safety project', note: '16 work items and 4 decision pages for a battery system, all invented.', done: o.sampleLoaded },
     { title: `Open ${o.sampleChangeKey ?? 'the sample change'}`, note: 'A change that raises the charge cutoff voltage.', done: o.sampleLoaded && onSample },
     { title: 'Send it to Redline review', note: 'Watch approval stay locked until every role signs.', done: o.reviewSent },
   ];
@@ -251,6 +252,7 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
         {unknown && !settled && <p className="verdict-note">Redline can't tell whether this matters for safety, so a safety engineer must decide.</p>}
       </VerdictStrip>
 
+      {d.warning && <div className="notices"><Notice tone="warning" icon={<Warning size={18} />} title="Approved, with something left to do">{d.warning}</Notice></div>}
       {!d.decisionsReadable && (
         <div className="notices"><Notice tone="danger" icon={<Alert size={18} />} title="Decisions couldn't be checked">
           Redline can't read the Confluence pages labelled safety-decision. Affected items, tests and sign-offs are complete, but approval stays blocked: a missed conflict is the costly mistake.
@@ -357,16 +359,23 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
         summary={settled ? r.reverify.map((t) => t.key).join(', ') || 'none' : undefined}>
         {r.reverify.length === 0 ? <p className="muted">No test sits below the changed items.</p> : (
           <ul className="rows">
-            {r.reverify.map((t) => (
-              <li key={t.key} className="row ev-row"><Key node={t} onOpen={open} />
-                <div className="grow">
-                  <span>{t.summary}</span>
-                  {r.evidence?.[t.key] && <span className="meta ev-detail">{r.evidence[t.key].detail}</span>}
-                </div>
-                {r.evidence?.[t.key] ? <span className={`pill ${EV_TONE[r.evidence[t.key].state]}`}>{r.evidence[t.key].state.toLowerCase()}</span>
-                  : t.lastResult && <span className="meta">{t.lastResult}</span>}
-              </li>
-            ))}
+            {r.reverify.map((t) => {
+              const s = testState(t, r.evidence), taken = d.accepted?.[t.key];
+              return (
+                <li key={t.key} className="row ev-row"><Key node={t} onOpen={open} />
+                  <div className="grow">
+                    <span>{t.summary}</span>
+                    <span className="meta ev-detail">{s.detail}</span>
+                    {taken && <span className="meta ev-detail">{taken.by} accepted on {whenShort(taken.at)} that it is re-run before release.</span>}
+                    {!approved && openTests(d).includes(t) && (
+                      <button type="button" className="btn btn-sm ev-accept" disabled={!!busy} aria-busy={busy === `accept-${t.key}`} aria-label={`Accept that ${t.key} is re-run before release`}
+                        onClick={() => act(`accept-${t.key}`, (a) => a.acceptTest(t.key), `Recorded: ${t.key} is re-run before release.`, 'Couldn\'t record that.')}>Accept: re-run before release</button>
+                    )}
+                  </div>
+                  <span className={`pill ${EV_TONE[s.state]}`}>{s.state.toLowerCase()}</span>
+                </li>
+              );
+            })}
           </ul>
         )}
       </Section>
@@ -441,14 +450,14 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
 
       <footer className="gatebar">
         {approved ? (
-          <p className="approved-note"><Check size={16} />Approved by {d.approval!.by}, {when(d.approval!.at)}. Recorded in the impact report.{d.approval!.patch ? ` Bound to patch sha256 ${d.approval!.patch.slice(0, 12)}.` : ''}</p>
+          <p className="approved-note"><Check size={16} />Approved by {d.approval!.by}, {when(d.approval!.at)}.{d.review?.reportUrl ? ' Recorded in the impact report.' : ''}{d.approval!.patch ? ` Bound to patch sha256 ${d.approval!.patch.slice(0, 12)}.` : ''}</p>
         ) : (
           <>
             <button type="button" className="btn btn-primary btn-block btn-lg btn-approve" disabled={!g.canApprove || !!busy} aria-busy={busy === 'approve'}
               aria-describedby="gate-why" onClick={() => act('approve', (a) => a.approve(), 'Change approved.', 'Couldn\'t record the approval.')}>
               <Lock size={16} open={g.canApprove} />{busy === 'approve' ? 'Approving…' : 'Approve change'}
             </button>
-            <p id="gate-why" className="gate-why">{g.canApprove ? 'Approving records your name and the time in the impact report.' : g.reasons.join(' ')}</p>
+            <p id="gate-why" className="gate-why">{g.canApprove ? `Approving records your name and the time${d.review?.reportUrl ? ' here and in the impact report' : ''}.` : g.reasons.join(' ')}</p>
           </>
         )}
         {d.review ? (
@@ -467,9 +476,10 @@ function Impact({ d, busy, act, open, openUrl, simulate }: { d: PanelData; busy:
 /** The exact diff people sign: per-file blocks tagged with the requirements whose "Files:" line names that file. */
 function Patch({ d }: { d: PanelData }) {
   const p = d.proposal!, r = d.result;
-  const blocks: { file: string; lines: string[] }[] = [];
+  const blocks: { file: string; note?: string; lines: string[] }[] = [];
   for (const l of p.changed) {
-    if (l.startsWith('file ')) blocks.push({ file: l.slice(5), lines: [] });
+    const head = /^(file|created|deleted) (.+)$/.exec(l);
+    if (head) blocks.push({ file: head[2], note: head[1] === 'file' ? undefined : head[1], lines: [] });
     else (blocks[blocks.length - 1] ?? (blocks[0] = { file: '', lines: [] })).lines.push(l);
   }
   const nodes = [...r.start, ...r.affected].filter((n, i, a) => a.findIndex((m) => m.key === n.key) === i);
@@ -499,6 +509,7 @@ function Patch({ d }: { d: PanelData }) {
           <figure key={b.file} className="hunk">
             <figcaption className="hunk-head">
               <code>{b.file || 'diff'}</code>
+              {b.note && <span className="tag">{b.note}</span>}
               <span className="hunk-tags">
                 {tags.map((n) => <span key={n.key} className="tag-req">{n.key}</span>)}
                 {tags.length > 0 && r.highestAsil && <AsilBadge asil={r.highestAsil} size="sm" />}
@@ -506,7 +517,7 @@ function Patch({ d }: { d: PanelData }) {
               </span>
             </figcaption>
             <pre className="patch" aria-label={`Diff of ${b.file}`}>{b.lines.map((l, i) => (
-              <span key={i} className={l.startsWith('+ ') ? 'add' : l.startsWith('- ') ? 'del' : 'ctx'}>{marked(l, b.lines[l.startsWith('- ') ? i + 1 : i - 1])}{'\n'}</span>
+              <span key={i} className={l.startsWith('+ ') ? 'add' : l.startsWith('- ') ? 'del' : /^( {2}|\\)/.test(l) ? 'ctx' : 'file'}>{marked(l, b.lines[l.startsWith('- ') ? i + 1 : i - 1])}{'\n'}</span>
             ))}</pre>
           </figure>
         );

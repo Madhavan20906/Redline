@@ -121,6 +121,14 @@ modules:
         - export_evidence
         - verify_evidence
 
+  jira:entityProperty:            # lets JQL find items that carry only the typed property, no labels
+    - key: redline-safety-kind
+      entityType: issue
+      propertyKey: redline.safety
+      values:
+        - path: kind
+          type: string
+
   graph:connector:
     - key: redline-evidence
       name: Redline safety evidence
@@ -230,7 +238,12 @@ modules:
           title: Proposed diff
           type: string
           required: false
-          description: The exact git diff to apply. It is attached to the change request, people sign that patch, and after approval check_patch with changeKey accepts only this diff.
+          description: The exact git diff to apply, at most 30,000 characters. It is attached to the change request, people sign that patch, and after approval check_patch with changeKey accepts only this diff.
+        traceMap:
+          title: Trace map
+          type: string
+          required: false
+          description: Contents of redline.trace.json from the repository root. Send it with the diff, so files that only the map mentions are covered by the review too.
     - key: analyze-impact
       name: Analyze change impact
       function: analyze-impact-fn

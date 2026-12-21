@@ -2,7 +2,11 @@
 // The engine decides; these only read it out. None of them signs or approves for anyone.
 import { analyze, findGaps, RedlineError } from '../engine/walk';
 import { normalizePath } from '../engine/files';
-import { parseDiff } from '../engine/patch';
+import { FilePatch, mapHunks, parseDiff, parseTraceMap, TraceMap, unstatedValues } from '../engine/patch';
+import { parseProposals } from '../engine/conflicts';
+import { samePath } from '../engine/files';
+import { testState } from '../engine/evidence';
+import type { SafetyNode } from '../engine/model';
 import { fingerprint, PatchFingerprint } from '../engine/binding';
 import { buildPanel, policyFor, roleMapFor, sendReview } from '../service';
 import type { Deps } from '../service';
@@ -21,6 +25,7 @@ export interface ActionPayload {
   filePath?: unknown;
   description?: unknown;
   diff?: unknown;
+  traceMap?: unknown;
   context?: { jira?: { issueKey?: unknown; projectKey?: unknown; url?: unknown } };
 }
 
@@ -138,31 +143,57 @@ export function shortTitle(desc: string): string {
   return first.length <= 100 ? first : `${first.slice(0, 100).replace(/\s+\S*$/, '')}…`;
 }
 
+/** Longest diff a change request can carry: Jira shows it whole, because people sign the whole of it. */
+const MAX_SIGNED_DIFF = 30_000;
+
+/** The trace map, with the sample's own refs (SW-1…) read as the work items the loader made on this site. Real keys win. */
+export async function traceMapOf(d: Deps, input: unknown): Promise<TraceMap | undefined> {
+  if (input === undefined || input === '') return undefined;
+  const map = parseTraceMap(input);
+  const sample = (await d.store.sample())?.keys ?? {};
+  for (const m of map.mappings) {
+    if (sample[m.requirement] && !(await d.graph.node(m.requirement).catch(() => null))) m.requirement = sample[m.requirement];
+  }
+  return map;
+}
+
+export const isRequirement = (n: SafetyNode | null): n is SafetyNode & { kind: 'swreq' | 'hwreq' | 'tsr' | 'fsr' } => !!n && ['swreq', 'hwreq', 'tsr', 'fsr'].includes(n.kind);
+
 const para = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
 
 export async function openChangeRequest(d: Deps, p: ActionPayload): Promise<string> {
   const path = filePathOf(p);
   const desc = descriptionOf(p, true);
   const panel = await filePanel(d, path);
-  if (panel.result.relevance === 'not-in-safety-case') return `No change request opened. ${advice(panel, path)}`;
-  const start = panel.result.start;
-  const project = start[0].key.split('-')[0];   // keys carry their project
   // Optional: the exact diff. People then sign that patch, and check_patch later lets the agent apply only it.
   let proposal: PatchFingerprint | undefined, diffText = '';
+  const nodes = new Map(panel.result.start.map((n) => [n.key, n]));
   if (p.diff !== undefined && p.diff !== '') {
-    let files;
-    try { files = parseDiff(p.diff); } catch (e) { throw new RedlineError('bad-input', e instanceof Error ? e.message : String(e)); }
-    if (!files.some((f) => f.path === path)) throw new RedlineError('bad-input', `The diff does not change ${path}. Send the diff for the file this change request is about.`);
+    let files: FilePatch[], map: TraceMap | undefined;
+    try { files = parseDiff(p.diff); map = await traceMapOf(d, p.traceMap); } catch (e) { throw new RedlineError('bad-input', e instanceof Error ? e.message : String(e)); }
+    if (String(p.diff).length > MAX_SIGNED_DIFF) throw new RedlineError('bad-input', `The diff is ${String(p.diff).length} characters; a change request can show ${MAX_SIGNED_DIFF}. People have to see the whole diff they sign, so split it into smaller changes.`);
+    const unstated = unstatedValues(parseProposals(desc), files);
+    if (unstated.length) throw new RedlineError('bad-input', `No change request opened. ${unstated.join(' ')}`);
+    // People sign the whole diff, so the review has to cover every safety file in it, not only filePath.
+    for (const key of new Set((await mapHunks(files, map, async (f) => (await d.graph.requirementsForFile(f)).map((n) => n.key))).flatMap((h) => h.requirements))) {
+      const n = await d.graph.node(key).catch(() => null);
+      if (!isRequirement(n)) throw new RedlineError('bad-input', `No change request opened. The trace map names ${key}, which is not a requirement Redline can read. Fix the map first.`);
+      nodes.set(n.key, n);
+    }
+    if (!files.some((f) => samePath(f.path, path) || (f.oldPath && samePath(f.oldPath, path)))) throw new RedlineError('bad-input', `The diff does not change ${path}. Send the diff for the file this change request is about.`);
     proposal = fingerprint(files);
     diffText = String(p.diff);
   }
+  const start = [...nodes.values()];
+  if (!start.length) return `No change request opened. ${advice(panel, path)}`;
+  const project = start[0].key.split('-')[0];   // keys carry their project
   const key = await d.writer.createIssue({
     project: { key: project }, issuetype: { id: await d.writer.issueTypeId(project) },
     summary: `${shortTitle(desc)} (${path})`,
     labels: ['safety-change', 'redline-mcp'],
     description: { type: 'doc', version: 1, content: [para(desc), para(`File: ${path}`), para('Opened by a coding agent through Redline. Do not edit the file until the change is approved.'),
       ...(proposal ? [para(`Proposed patch (sha256 ${proposal.hash.slice(0, 12)}). Sign-offs and approval cover exactly this diff:`),
-        { type: 'codeBlock', attrs: { language: 'diff' }, content: [{ type: 'text', text: diffText.length > 30000 ? `${diffText.slice(0, 30000)}\n… (shortened here; the fingerprint covers the whole diff)` : diffText }] }] : [])] },
+        { type: 'codeBlock', attrs: { language: 'diff' }, content: [{ type: 'text', text: diffText }] }] : [])] },
   });
   if (proposal) {
     const s = await d.store.review(key);
@@ -186,24 +217,28 @@ export async function releaseReadiness(d: Deps, p: ActionPayload): Promise<strin
   const status = panel.approval ? 'APPROVED' : r.relevance === 'not-in-safety-case' ? 'NOT_IN_SAFETY_CASE' : g.canApprove ? 'READY_FOR_HUMAN_APPROVAL' : 'BLOCKED';
   const unreviewed = r.decisions.filter((x) => !panel.verdicts[x.id]);
   const confirmed = r.decisions.filter((x) => panel.verdicts[x.id]?.verdict === 'conflict');
-  const untested = r.reverify.filter((t) => r.evidence ? r.evidence[t.key]?.state !== 'PASSED' : !t.lastResult || !/pass/i.test(t.lastResult));
+  const untested = r.reverify.filter((t) => testState(t, r.evidence).state !== 'PASSED');
   const out = [
     `Release readiness for ${key}: ${status}.`,
     `Assessment ${panel.assessment?.id ?? 'n/a'} (engine ${panel.assessment?.engine ?? 'n/a'}, policy ${panel.policy ? `${panel.policy.name} v${panel.policy.version}` : 'n/a'}, roles ${panel.roleMap ? `v${panel.roleMap.version}` : 'not configured'}).`,
     `- ASIL: ${asilLabel(r.highestAsil)}. Safety goals: ${list(r.goals.map((x) => x.key)) || 'none'}.`,
     `- Sign-offs: ${signoffRows(panel).map((x) => `${x.label} ${x.signed ? `signed by ${x.signed.by}` : 'missing'}`).join('; ') || 'none required'}.`,
     `- Decisions: ${r.decisions.length ? r.decisions.map((x) => `${x.title.split(' ')[0]} ${x.priority ?? ''} priority, ${panel.verdicts[x.id] ? panel.verdicts[x.id].verdict : 'not reviewed'}`).join('; ') : 'none linked'}.`,
-    `- Tests to re-run: ${r.reverify.length ? r.reverify.map((t) => `${t.key} (${r.evidence?.[t.key] ? `${r.evidence[t.key].state}: ${r.evidence[t.key].detail}` : t.lastResult ?? 'no result recorded'})`).join(', ') : 'none'}.`,
+    `- Tests to re-run: ${r.reverify.length ? r.reverify.map((t) => `${t.key} (${testState(t, r.evidence).state}: ${testState(t, r.evidence).detail}${panel.accepted?.[t.key] ? ` ${panel.accepted[t.key].by} accepted that it is re-run before release.` : ''})`).join(', ') : 'none'}.`,
     `- Gaps: ${r.gaps.length ? r.gaps.map((x) => x.message).join(' ') : 'none'}.`,
   ];
   if (panel.invalidated) out.push(`- Changed since people signed: ${panel.invalidated.changes.join(' ') || 'the assessment changed'} ${panel.invalidated.signatures} sign-off(s) no longer count.`);
-  const blockers = [...g.reasons];
-  if (confirmed.length) blockers.push(`Confirmed conflict with ${list(confirmed.map((x) => x.title.split(' ')[0]))}: the change contradicts an accepted decision; resolve it before release.`);
-  if (untested.length) blockers.push(`No ${r.evidence ? 'fresh passing external result' : 'passing result recorded'} for ${list(untested.map((t) => t.key))}. Re-run before release.`);
-  out.push(blockers.length ? `Blockers:\n${blockers.map((b) => `- ${b}`).join('\n')}` : 'No blockers recorded. A person still has to approve in the panel.');
+  // Two lists: what stops someone approving now, and what the approved change still owes before release.
+  const blockers = panel.approval ? [] : g.reasons;
+  const beforeRelease: string[] = [];
+  if (confirmed.length) beforeRelease.push(`Confirmed conflict with ${list(confirmed.map((x) => x.title.split(' ')[0]))}: the change contradicts an accepted decision; resolve it before release.`);
+  if (untested.length) beforeRelease.push(`No ${r.evidence ? 'fresh passing external result' : 'passing result recorded'} for ${list(untested.map((t) => t.key))}. Re-run before release.`);
+  if (blockers.length) out.push(`Blockers:\n${blockers.map((b) => `- ${b}`).join('\n')}`);
+  else out.push(panel.approval ? `Approved by ${panel.approval.by} on ${panel.approval.at.slice(0, 10)}.` : 'Nothing blocks approval. A person still has to approve in the panel.');
+  if (beforeRelease.length) out.push(`Before release:\n${beforeRelease.map((b) => `- ${b}`).join('\n')}`);
   out.push(graphEvidenceLine(panel));
   out.push(PEOPLE_SIGN);
-  out.push(`Data: ${JSON.stringify({ schema: 'redline-readiness/1', graphEvidence: panel.graphEvidence?.records.map((e) => ({ id: e.id, covers: e.covers })) ?? null, issueKey: key, status, assessment: panel.assessment?.id, blockers,
+  out.push(`Data: ${JSON.stringify({ schema: 'redline-readiness/1', graphEvidence: panel.graphEvidence?.records.map((e) => ({ id: e.id, covers: e.covers })) ?? null, issueKey: key, status, assessment: panel.assessment?.id, blockers, beforeRelease,
     missingRoles: g.missingRoles, unreviewedDecisions: unreviewed.map((x) => x.title.split(' ')[0]), invalidated: panel.invalidated ?? null })}`);
   return out.join('\n');
 }
@@ -262,6 +297,7 @@ export async function traceabilityChain(d: Deps, p: ActionPayload): Promise<stri
 /** The policy and role mapping in force for a project: example defaults, never an ISO requirement. */
 export async function safetyPolicy(d: Deps, p: ActionPayload): Promise<string> {
   const project = projectKeyOf(p);
+  await d.writer.requireProject(project);
   const [policy, roles] = await Promise.all([policyFor(d, project), roleMapFor(d, project)]);
   const m = policy.matrix;
   return [

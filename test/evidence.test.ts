@@ -47,6 +47,8 @@ async function checkCase(g: MemoryGraph, nodeKeys: string[], changes: string[]) 
       o.reach(s, true).forEach((k) => up.add(k)); o.reach(s, false).forEach((k) => down.add(k));
       up.add(s); down.add(s);
     }
+    // A requirement below the change can serve other goals too, so the way up starts there as well.
+    for (const k of [...down]) if (isReq(g.get(k)!)) o.reach(k, true).forEach((x) => up.add(x));
     const goals = [...up].map((k) => g.get(k)!).filter((n) => n.kind === 'goal');
     const want = {
       asil: maxAsil(goals.map((n) => n.asil)) ?? 'unknown',
@@ -174,7 +176,7 @@ Each invariant must be exercised at least once, so none passes vacuously.
 
 ## 5. Mutation testing
 
-\`node scripts/mutate.mjs\` injects 24 deliberate bugs into the safety logic, one at a time, and runs the whole
+\`node scripts/mutate.mjs\` injects deliberate bugs into the safety logic, one at a time, and runs the whole
 suite against each. Results are in [MUTATION.md](MUTATION.md).
 
 ## What this does not show

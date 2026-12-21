@@ -10,24 +10,28 @@ export interface Typed { kind?: Kind; asil?: Asil; decomposedFrom?: Asil; partne
 const KINDS = Object.values(LABEL_TO_KIND);
 const isAsil = (v: unknown): v is Asil => ASIL_ORDER.includes(v as Asil);
 
-export function kindOfLabels(labels: string[] = []): Kind | undefined {
-  for (const l of labels) { const k = LABEL_TO_KIND[l.toLowerCase()]; if (k) return k; }
-  return undefined;
-}
-export function asilOfLabels(labels: string[] = []): Asil | undefined {
-  for (const l of labels) {
-    const m = /^asil-(qm|a|b|c|d)$/i.exec(l);
-    if (m) return (m[1].toUpperCase() === 'QM' ? 'QM' : m[1].toUpperCase()) as Asil;
-  }
-  return undefined;
+const kindsOf = (labels: string[]) => [...new Set(labels.map((l) => LABEL_TO_KIND[l.toLowerCase()]).filter((k): k is Kind => !!k))];
+const asilsOf = (labels: string[]) => [...new Set(labels.map((l) => /^asil-(qm|a|b|c|d)$/i.exec(l)?.[1].toUpperCase() as Asil).filter(Boolean))]
+  .sort((a, b) => ASIL_ORDER.indexOf(b) - ASIL_ORDER.indexOf(a));
+
+export const kindOfLabels = (labels: string[] = []): Kind | undefined => kindsOf(labels)[0];
+/** The highest, when someone left two on: see labelFindings, which blocks approval until one is removed. */
+export const asilOfLabels = (labels: string[] = []): Asil | undefined => asilsOf(labels)[0];
+
+/** Two kinds or two ASILs on one item: Redline can't know which is meant. */
+export function labelFindings(labels: string[] = [], key = ''): string[] {
+  const kinds = kindsOf(labels), asils = asilsOf(labels), out: string[] = [];
+  if (kinds.length > 1) out.push(`${key} has labels for more than one kind of item (${kinds.map((k) => `safety-${k}`).join(', ')}). Keep one.`);
+  if (asils.length > 1) out.push(`${key} has more than one ASIL label (${asils.map((a) => `asil-${a.toLowerCase()}`).join(', ')}). Keep one; the highest was used.`);
+  return out;
 }
 
 /** Property first; labels only when there is no property. A property that is malformed or disagrees is a finding. */
 export function readTyped(property: unknown, labels: string[] = [], key = ''): Typed {
   const lk = kindOfLabels(labels), la = asilOfLabels(labels);
-  if (property === undefined || property === null) return { kind: lk, asil: la, source: 'labels', findings: [] };
+  if (property === undefined || property === null) return { kind: lk, asil: la, source: 'labels', findings: labelFindings(labels, key) };
   const p = property as Partial<SafetyProperty>;
-  const findings: string[] = [];
+  const findings: string[] = labelFindings(labels, key);
   if (p.schema !== SCHEMA || !KINDS.includes(p.kind as Kind)) {
     findings.push(`${key} has a ${SAFETY_PROPERTY} property Redline can't read (needs schema "${SCHEMA}" and a known kind); its labels were used.`);
     return { kind: lk, asil: la, source: 'labels', findings };
@@ -55,7 +59,7 @@ export function validPair(from: Asil, a: Asil, b: Asil): boolean {
 /** The property to write for an item that only has labels (the migration). */
 export function propertyFromLabels(labels: string[] = []): SafetyProperty | undefined {
   const kind = kindOfLabels(labels);
-  if (!kind) return undefined;
+  if (!kind || labelFindings(labels).length) return undefined;   // ambiguous labels are for a person to fix, not to copy
   const asil = asilOfLabels(labels);
   return { schema: SCHEMA, kind, ...(asil ? { asil } : {}) };
 }

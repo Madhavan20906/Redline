@@ -118,10 +118,13 @@ const RANK: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
 
 /** Splits decisions into ones to review (high first) and history (superseded, or replaced by another decision). */
 export function triage(found: Decision[], proposals: Proposal[]): { decisions: Decision[]; history: Decision[] } {
-  const replaced = new Set(found.map((d) => d.record?.status !== 'superseded' ? d.record?.supersedes : undefined).filter(Boolean));
+  // Only an accepted decision replaces another: a draft that says "Supersedes: D-1" changes nothing until it is
+  // accepted, and two decisions that claim to replace each other both stay in view.
+  const live = found.flatMap((d) => d.record?.status === 'accepted' && d.record.supersedes ? [d.record] : []);
+  const isReplaced = (r?: DecisionRecord) => !!r?.id && live.some((x) => x.supersedes === r.id && x.id !== r.id && !live.some((y) => y.id === r.id && y.supersedes === x.id));
   const history: Decision[] = [], decisions: Decision[] = [];
   for (const d of found) {
-    if (d.record?.status === 'superseded' || (d.record?.id && replaced.has(d.record.id))) history.push(d);
+    if (d.record?.status === 'superseded' || isReplaced(d.record)) history.push(d);
     else decisions.push({ ...d, ...classify(d, proposals) });
   }
   decisions.sort((a, b) => RANK[a.priority!] - RANK[b.priority!] || a.title.localeCompare(b.title));

@@ -10,9 +10,9 @@ safety relevance, and compares them with Redline's answer.
 
 | Safety case size | Cases (seeds) | Reviews | Match the oracle | Stopped at the 500-item cap | Engine time per review |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 60 items | 30 | 150 | 150 of 150 | 0 | 0.48 ms |
-| 300 items | 30 | 150 | 150 of 150 | 0 | 0.29 ms |
-| 1500 items | 30 | 150 | 150 of 150 | 0 | 0.3 ms |
+| 60 items | 30 | 150 | 150 of 150 | 0 | 0.2 ms |
+| 300 items | 30 | 150 | 150 of 150 | 0 | 0.19 ms |
+| 1500 items | 30 | 150 | 150 of 150 | 0 | 0.19 ms |
 
 Random cases come from `src/seed/random.ts` (seeded, so every number reproduces): all six levels, orphans,
 skip-level links and cycles. A review that hits the 500-item cap is not compared: Redline says the walk was cut
@@ -46,7 +46,7 @@ Each invariant must be exercised at least once, so none passes vacuously.
 
 ## 5. Mutation testing
 
-`node scripts/mutate.mjs` injects 24 deliberate bugs into the safety logic, one at a time, and runs the whole
+`node scripts/mutate.mjs` injects deliberate bugs into the safety logic, one at a time, and runs the whole
 suite against each. Results are in [MUTATION.md](MUTATION.md).
 
 ## What this does not show

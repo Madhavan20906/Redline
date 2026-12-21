@@ -25,7 +25,7 @@ are used, with the demo site's keys in brackets (project BS).
 2. Click **Load the sample safety project**.
 
 **Expect:** 16 work items (2 hazards, 2 safety goals, 2 FSRs, 2 TSRs, 3 software requirements, 3 tests, 2 change
-requests) and 3 Confluence decision pages (D-1 to D-3), all marked as sample.
+requests) and 4 Confluence decision pages (D-0 to D-3), all marked as sample.
 
 ## 2. The impact review (3 min)
 
@@ -33,11 +33,11 @@ Click **Open …** to go to *Raise charge cutoff to 4.25 V* (sample CR-1) [BS-17
 
 | Section | Expect |
 |---|---|
-| Verdict strip | **ASIL C**, **Blocked**, assessment chip (hover for what it binds). Gate meter: Sign-offs 0 of 3, Decisions 0 of 1 marked, Test evidence and Traceability met; segments jump to their section |
+| Verdict strip | **ASIL C**, **Blocked**, assessment chip (hover for what it binds). Gate meter: Sign-offs 0 of 3, Decisions 0 of 1 marked, Test evidence *1 not current*, Traceability met; segments jump to their section |
 | Graph | Replays the walk from TSR-1 (changed) outward; red path TSR-1 → FSR-1 → SG-1 → H-1 *Cell overcharge leads to thermal runaway*; SW-1 `cutoff.c` → T-1, T-2. Select a node for its card; Esc clears. **List view** folds the text version |
 | Decisions | **D-1 "High priority: outside the accepted limit"**: the change sets charge_cutoff_voltage to 4.25 V, outside the accepted limit ≤ 4.2 V; the gauge marks 4.25 V past the 4.2 V line. D-0 listed as history |
 | Evidence in Teamwork Graph | EV-DS-CELL-07 and EV-HIL-0412, once the connector is connected (step 9) |
-| Tests to re-run | **T-1** and **T-2** with their latest CI/ALM result (not T-3, which sits under the other goal) |
+| Tests to re-run | **T-1** and **T-2** with their latest CI/ALM result (not T-3, which sits under the other goal). T-2's result is over a year old, so it is **stale** and offers **Accept: re-run before release** |
 | Sign-offs | one card each: owner, safety engineer, safety manager |
 | Approve | disabled, with the reasons listed |
 
@@ -68,9 +68,11 @@ re-run. Remove the T-1 link too and re-run: **Approve stays blocked** even after
 
 ## 5. The gate holds (2 min)
 
-Sign each role, then mark D-1. **Expect:** Approve unlocks only after the last one. On the sample project one
+Sign each role, mark D-1, and on T-2 click **Accept: re-run before release** (your name goes on the record; the test
+still shows as to re-run). **Expect:** Approve unlocks only after the last one. On the sample project one
 person may sign every role, labelled as the demo policy; real projects need a different person per role, in a
-mapped Jira group, and not the change's author or assignee for the safety roles. The server re-checks every rule.
+mapped Jira group, and not the change's author or assignee for the safety roles. The server re-checks every rule, and
+refuses a signature from anyone who can't see every item in the review.
 Approval is written to the Confluence report and to a hash-chained audit trail.
 
 Then edit something the review depended on (for example the ASIL) and re-run. **Expect:** the approval and
@@ -127,14 +129,14 @@ key returns `APPROVED_PATCH` for that exact diff and `PATCH_MISMATCH` for any ot
 ## Run the checks yourself
 
 ```sh
-npm ci && npm test                         # 300 tests
+npm ci && npm test                         # 398 tests
 npm run evidence                           # oracle + invariants → docs/EVIDENCE.md
-node scripts/mutate.mjs                    # 24 injected bugs, all caught → docs/MUTATION.md
+node scripts/mutate.mjs                    # 32 injected bugs, all caught → docs/MUTATION.md
 node scripts/verify-evidence.mjs pkg.json  # offline check of an exported package (exit 0 intact, 1 altered)
 ```
 
 ## Remove
 
-Uninstall Redline from **Apps → Manage apps**. Redline keeps sign-offs, verdicts, the audit trail and the firewall
-log in Forge storage only (plus the comments, labels and report pages it wrote, which stay in your site). The
+Uninstall Redline from **Apps → Manage apps**. Redline keeps sign-offs, verdicts, proposed diffs, the audit trail and
+the firewall log in Forge storage only (plus the comments, labels and report pages it wrote, which stay in your site). The
 Worker behind Redline Reviewer stores nothing.

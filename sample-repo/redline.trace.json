@@ -1,12 +1,12 @@
 {
   "schema": "redline-trace/1",
-  "$comment": "Invented sample. Requirement keys are those the Redline sample loader created on the demo site (project BS): SW-1 = BS-11, SW-2 = BS-12, SW-3 = BS-13. Change them to your own keys.",
+  "$comment": "Invented sample. SW-1, SW-2 and SW-3 are the refs of the Redline sample; Redline reads them as the work items its loader created on your site. In your own map, use your Jira keys.",
   "revision": "sample-r3",
   "reviewedAt": "2026-12-10",
   "owner": "Arjun Mehta (sample)",
   "mappings": [
-    { "requirement": "BS-11", "files": ["src/charge/cutoff.c"], "symbols": ["CUTOFF_MV", "CUTOFF_DEADLINE", "charge_cutoff_required"], "owner": "Arjun Mehta (sample)", "reviewedRevision": "sample-r3" },
-    { "requirement": "BS-12", "files": ["src/soc/*.c"], "symbols": ["soc_estimate", "SOC_PERIOD_MS"], "owner": "Priya Nair (sample)", "reviewedRevision": "sample-r3" },
-    { "requirement": "BS-13", "files": ["src/balance/threshold.c"], "owner": "Sam Okafor (sample)", "reviewedRevision": "sample-r2" }
+    { "requirement": "SW-1", "files": ["src/charge/cutoff.c"], "symbols": ["CUTOFF_MV", "CUTOFF_DEADLINE", "charge_cutoff_required"], "owner": "Arjun Mehta (sample)", "reviewedRevision": "sample-r3" },
+    { "requirement": "SW-2", "files": ["src/soc/*.c"], "symbols": ["soc_estimate", "SOC_PERIOD_MS"], "owner": "Priya Nair (sample)", "reviewedRevision": "sample-r3" },
+    { "requirement": "SW-3", "files": ["src/balance/threshold.c"], "owner": "Sam Okafor (sample)", "reviewedRevision": "sample-r2" }
   ]
 }

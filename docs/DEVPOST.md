@@ -42,7 +42,7 @@ Know when a change crosses the line. Redline gates ISO 26262 safety changes in J
 
 | Criterion | What a judge can check |
 |---|---|
-| **Technological implementation** | A deterministic engine with no hardcoded path: edit any link, test or ASIL on the sample and the result changes. 300 tests, 450 of 450 reviews matching an independent oracle, 24 of 24 planted bugs caught. Every Forge call runs as the signed-in user. |
+| **Technological implementation** | A deterministic engine with no hardcoded path: edit any link, test or ASIL on the sample and the result changes. 398 tests, 450 of 450 reviews matching an independent oracle, 32 of 32 planted bugs caught. Every Forge call runs as the signed-in user. |
 | **Design** | One product across four surfaces: a Jira panel with a verdict strip and gate meter, a walk you can replay, a What-if slider against the decision's red line, sign-off cards, an admin page with a setup checklist and Run as agent, Rovo chat, an assignable agent, and MCP tools. |
 | **Potential impact** | ISO 26262 makes an impact analysis a condition of approving a safety change. Walking the sample change by hand means opening 9 pages; Redline walks it in one click, in under 0.5 ms of engine time, and binds the approval to the exact diff. |
 | **Innovation** | A safety case that acts as a firewall for AI coding agents: the agent is blocked, opens a change request with its diff, and may apply only the diff people approved. A one-character edit is refused. |
@@ -110,14 +110,14 @@ as "not in the safety case".
 - **A deterministic engine** in TypeScript with no Forge imports: breadth-first walk over a `GraphSource`
   interface, a typed safety schema (`redline.safety` property, ASIL decomposition checks), versioned policies,
   structured decision conflicts with unit conversion, CI/ALM evidence with freshness, patch-to-requirement
-  mapping, SHA-256 patch fingerprints, an overlay graph for simulation, and hash-chained provenance. No LLM decides
+  mapping, SHA-256 patch fingerprints (changed lines and the code around them), an overlay graph for simulation, and hash-chained provenance. No LLM decides
   anything; Rovo and agents read the result out.
 - **Redline Reviewer** speaks A2A 1.0 to a Cloudflare Worker that verifies the Forge invocation token and runs the
   same engine over Jira REST. No LLM, nothing stored.
-- **Verification, not just tests:** 300 Jest tests (95.6% statements); an independent oracle that agrees on 450 of
+- **Verification, not just tests:** 398 Jest tests (93.1% of statements in every file they load); an independent oracle that agrees on 450 of
   450 generated reviews up to 1,500 items; 12 invariants checked on 40 adversarial graphs (cycles, dangling
   links, unrated goals, contradictory data), including that the simulator equals editing an independent copy of
-  the graph; and a mutation harness that injects 24 bugs into the safety logic, all caught. GitHub Actions runs the
+  the graph; and a mutation harness that injects 32 bugs into the safety logic, all caught. GitHub Actions runs the
   typecheck, the tests and the panel build.
 
 ## Challenges I ran into
@@ -182,8 +182,8 @@ Measured, not estimated:
 Install link: <https://developer.atlassian.com/console/install/9a7ea354-1082-49ae-a844-01643cbc58d4?signature=AYABeJo4CcJzUR4ClYMGWTNbOEYAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBwBpMqjdQTprSv9czNf7RmgAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDMYHcQq6IgJGd3x4qAIBEIA7An5hhNsV0Vml1kQJ09g1Boyn96K9FUNGLUrXcKkvyPHE1MsEa2AkIP5feovwa3kqHI0ovuIpqmKS1AQAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEz2tgnViaNQ9p77KBk%2BsBNAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMDe90hy48Wa5dvYqtAgEQgDsp5nooMJBu8zPRUXi09swL7jBvZdEhR%2Bz0iSOKEmSjsM9bPRJ3vkMv1kmslP%2BT%2BvAEW%2FrICsBKB7TASAAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAQxnCkdwfR8EwTdGPy62vyYAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAzGE3YxQqznv%2BjTdl8CARCAO4Df3RChdg8KEIsR4aOKmlXAE5DQa44%2FTI1inXgiw4fnFe52lXUvVuzIqoHYXdNMr3g60Yk3Y9Qidv9NAgAAAAAMAAAQAAAAAAAAAAAAAAAAALwNjGdnYZ1vzQDXEs9QrnX%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADK1aNzBS89IYfdQ1GzQ8UrPnwWb7%2BCW%2BhElV3Z8D8NQVIffrDDDn%2FIaJfUdrlv7ySduMLEVf7LZiIzBFv0L5ntbTT0%3D&product=jira&product=confluence>
 
 1. Open any work item → apps button → **Redline** → **Allow access** → **Load the sample safety project**.
-2. Open *Raise charge cutoff to 4.25 V*: ASIL C, D-1 high-priority conflict, two tests, three sign-offs, Approve
-   locked. In **What if**, run `set charge_cutoff_voltage = 4.20 V`: D-1 drops to low.
+2. Open *Raise charge cutoff to 4.25 V*: ASIL C, D-1 high-priority conflict, two tests, three sign-offs, a
+   test result too old to count, Approve locked. In **What if**, run `set charge_cutoff_voltage = 4.20 V`: D-1 drops to low.
 3. **Ask Rovo** → Redline → *"Is this ready for release?"*
 4. Jira settings → Apps → **Redline settings** → **Run as agent** → `check_patch`.
 5. Assign the change to **Redline Reviewer**.
@@ -210,8 +210,8 @@ Redline turns the safety case into a firewall for AI coding agents. The agent se
 For safety-relevant code the verdict is `CHANGE_REQUEST_REQUIRED`, and the agent calls `open_change_request` with
 the diff, which lands on a Jira change request people review. When they approve, the approval records the diff's
 SHA-256 fingerprint. `check_patch` with that change key then returns `APPROVED_PATCH` for exactly that diff and
-`PATCH_MISMATCH`, with the differing lines, for anything else. Every check is logged as ALLOW, BLOCK,
-REQUIRE_HUMAN_REVIEW or NOT_JUDGED, and `agent_firewall_log` reads it back. The sample repo's Claude Code hook
+`PATCH_MISMATCH`, with the differing lines, for anything else. Every check of code in the safety case is logged as
+ALLOW, BLOCK, REQUIRE_HUMAN_REVIEW or NOT_JUDGED, and `agent_firewall_log` reads it back. The sample repo's Claude Code hook
 denies direct edits to traced files, so an agent that skips the tools is stopped too. No tool can sign or approve.
 
 ### Best Agents: Rovo and assignable agents
@@ -248,6 +248,10 @@ mistaken for verification of it. Evidence is informational: it never moves the g
 - The walk reads Jira and Confluence over REST; the Teamwork Graph supplies evidence.
 - Enforcement covers Redline's tools and the sample hook, not edits that bypass both. Protect the branch and run
   `check_patch` in CI for that.
+- CI and ALM results have to be public files on `raw.githubusercontent.com` for now, and a result is matched by test
+  and date: Redline can't tell whether a run included the proposed diff.
+- The BS-22 run was recorded on version 4.24.0. Later versions hash more of each review, so that approval no longer
+  counts and the change needs signing again.
 - External MCP is an Atlassian Preview feature and needs an admin to enable it per app install.
 - Redline is a decision aid, not a certified or qualified ISO 26262 tool.
 
@@ -255,10 +259,11 @@ mistaken for verification of it. Evidence is informational: it never moves the g
 
 ### Explain how your project meets the main technology requirement
 
-Redline is built entirely on **Atlassian Forge** (Node.js 24 runtime, one app, one installation) and integrates
-with five Atlassian products and platform capabilities:
+Redline is built on **Atlassian Forge** (Node.js 24 runtime, one app, one installation) and integrates with five
+Atlassian products and platform capabilities. One part runs outside Forge: the assignable agent, Redline Reviewer,
+answers from a small stateless Cloudflare Worker, called through Forge's `rovo:agentConnector`:
 
-- **Forge:** hosts everything. A Custom UI issue panel and a Jira admin page (React, Atlassian design tokens),
+- **Forge:** hosts the app. A Custom UI issue panel and a Jira admin page (React, Atlassian design tokens),
   resolvers, 18 `action` modules, Forge KVS for sign-offs, verdicts, approvals, the hash-chained audit trail and
   the agent firewall log, and an `endpoint` for the remote agent. Every call runs as the signed-in user, so
   Redline sees only what that person can see.
@@ -360,8 +365,9 @@ atlassian-forge, jira, confluence, rovo, rovo-agents, model-context-protocol, te
 
 Thumbnail (3:2): `docs/gallery/00-thumbnail.png`.
 
-Upload in this order. Every image is a screenshot of the production app on the demo site or of the real Claude
-Code run (20 Dec 2026), or a diagram drawn from the code.
+Upload in this order. The app images are screenshots of the production app on the demo site (20 Dec 2026), some
+cropped with step badges added. `02-agent-blocked.jpg` is the text of the real Claude Code run, re-rendered so it is
+readable. The rest are diagrams drawn from the code.
 
 1. `docs/hero.gif`: the walk replays, then What if drags the cutoff under D-1's red line.
 2. `docs/gallery/01-verdict.jpg`: ASIL C, blocked, the gate meter.

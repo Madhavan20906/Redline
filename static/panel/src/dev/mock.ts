@@ -57,8 +57,9 @@ export function mockApi(): Api {
       source: state === 'limit' ? 'jira' : 'teamwork-graph',
       sourceNote: state === 'limit' ? 'The Teamwork Graph didn\'t answer, so Redline read Jira links and searched Confluence instead. Same rules, same result.' : undefined,
       decisionsReadable: state !== 'partial',
+      ...(state === 'ready' || state === 'approved' || state === 'patch-approved' ? { accepted: { 'T-2': { by: 'Lena Fischer', at: '2026-12-18T09:40:00Z' } } } : {}),
       ...(state === 'patch' || state === 'patch-approved' ? { proposal: { hash: '3f9a1c0be27d5e4f8a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef', files: ['src/charge/cutoff.c'], by: 'Redline (coding agent)', at: '2026-12-19T09:12:00Z',
-        changed: ['file src/charge/cutoff.c', '- #define CUTOFF_MV        4200u  /* TSR-1: 4.20 V ±10 mV. See decision D-1 before changing. */', '+ #define CUTOFF_MV        4250u  /* TSR-1: 4.20 V ±10 mV. See decision D-1 before changing. */'] } } : {}),
+        changed: ['file src/charge/cutoff.c', '@@', '  #include "cutoff.h"', '  ', '- #define CUTOFF_MV        4200u  /* TSR-1: 4.20 V ±10 mV. See decision D-1 before changing. */', '+ #define CUTOFF_MV        4250u  /* TSR-1: 4.20 V ±10 mV. See decision D-1 before changing. */', '  #define CUTOFF_DEADLINE  100u   /* ms */', 'created docs/cutoff-note.md', 'new file mode 100644', '@@ -0 +1 @@', '+ Cutoff raised, see CR-1.'] } } : {}),
       graphEvidence: state === 'no-evidence' ? undefined : { connections: 1, checked: 4, records: [
         { id: 'EV-HIL-0412', title: 'HIL run 0412: charge cutoff at 4.20 V, 200 cycles', covers: ['SW-1', 'T-1'], labels: ['verification-record', 'passed'], connectionId: 'c1', url: '#' },
         { id: 'EV-DS-CELL-07', title: 'Cell datasheet extract: maximum charge voltage 4.25 V', covers: ['SW-1'], labels: ['supplier-evidence', 'reference'], connectionId: 'c1', url: '#' },
@@ -75,10 +76,11 @@ export function mockApi(): Api {
     }
     if (state === 'approved') d.approval = { by: 'Tomás Ruiz', at: '2026-12-18T09:54:00Z' };
     if (state === 'patch-approved') d.approval = { by: 'Tomás Ruiz', at: '2026-12-18T09:54:00Z', patch: '3f9a1c0be27d5e4f8a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef' };
-    d.policy = { id: 'redline-default', version: 2, name: 'Redline default (example)', separateRoles: true, independent: ['safety-engineer', 'safety-manager'] };
+    d.policy = { id: 'redline-default', version: 3, name: 'Redline default (example)', separateRoles: true, independent: ['safety-engineer', 'safety-manager'] };
     d.roleMap = state === 'no-roles' ? null : { version: 3, by: 'Ada Admin', at: now };
     d.assessment = { id: '9f2c41d07ab3e815' } as PanelData['assessment'];
     if (state === 'invalidated') d.invalidated = { signatures: 1, approval: false, changes: ['New tests to re-run: T-9.'], voided: [{ role: 'safety-engineer', by: 'Priya Nair', at: '2026-12-17T16:20:00Z' }] };
+    if (state === 'approved') d.warning = 'The approval is recorded, but the comment was not posted.';
     if (state === 'patch' || state === 'patch-approved') d.firewall = [
       { at: '2026-12-19T09:11:00Z', tool: 'check_patch', decision: 'BLOCK', verdict: 'CHANGE_REQUEST_REQUIRED', by: 'Redline (coding agent)' },
       ...(state === 'patch-approved' ? [{ at: '2026-12-19T10:02:00Z', tool: 'check_patch', decision: 'ALLOW' as const, verdict: 'APPROVED_PATCH', by: 'Redline (coding agent)' }] : []) ];
@@ -90,6 +92,7 @@ export function mockApi(): Api {
     load: async () => (data = await delay(await build(), 600)),
     sign: async (role) => delay((data = { ...data, signatures: [...data.signatures, { role, by: data.me.name, at: stamp() }] })),
     verdict: async (id, verdict) => delay((data = { ...data, verdicts: { ...data.verdicts, [id]: { verdict, by: data.me.name, at: stamp() } } })),
+    acceptTest: async (k) => delay((data = { ...data, accepted: { ...data.accepted, [k]: { by: data.me.name, at: stamp() } } })),
     approve: async () => delay((data = { ...data, approval: { by: data.me.name, at: stamp() } })),
     sendReview: async () => delay((data = { ...data, review: { at: stamp(), reportUrl: '#report' }, onboarding: { ...data.onboarding, reviewSent: true } }), 900),
     loadSample: async () => delay((data = { ...data, onboarding: { ...data.onboarding, sampleLoaded: true } }), 1200),

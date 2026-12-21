@@ -8,3 +8,4 @@ static/panel/build/
 remote-agent/node_modules/
 remote-agent/dist/
 remote-agent/.wrangler/
+.mutate/

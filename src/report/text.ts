@@ -74,7 +74,9 @@ export function headline(d: PanelData): string {
   if (g.canApprove) return 'Impact review: ready to approve, all sign-offs recorded';
   if (r.relevance === 'unknown') return 'Impact review: safety relevance unknown, manual review required';
   if (d.statelessSignoffs) return `Impact review: approval needs ${requiredRoles(d).length} sign-offs in the Redline panel`;
-  return `Impact review: approval blocked until ${requiredRoles(d).length} sign-offs`;
+  const left = g.missingRoles.length, all = requiredRoles(d).length;
+  if (!left) return `Impact review: approval blocked. ${g.reasons.join(' ').replace(/\.$/, '')}`;
+  return `Impact review: approval blocked until ${left}${left < all ? ' more' : ''} sign-off${left === 1 ? '' : 's'}`;
 }
 
 /** Notes that must travel with the result wherever it is shown. */

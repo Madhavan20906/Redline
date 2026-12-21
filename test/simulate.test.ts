@@ -52,3 +52,10 @@ test('no-op edits report no difference; unknown keys are named', async () => {
   const ghost = await simulate(d.graph, 'CR-1', parseEdits('remove ZZ-9'));
   expect(ghost.missing).toEqual(['ZZ-9']);
 });
+
+test('cutting the change off from the case is a traceability loss, not a lower level', async () => {
+  const { d } = setup();
+  const s = await simulate(d.graph, 'CR-1', parseEdits('unlink CR-1 TSR-1'));
+  expect(s.asil).toMatchObject({ before: 'C', after: 'none', direction: 'up' });
+  expect(s.risk.join(' ')).toContain('no longer linked to anything in the safety case');
+});

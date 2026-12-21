@@ -1,6 +1,7 @@
 // The panel's data contract: built by the resolver, rendered by static/panel. Pure, no Forge imports.
 import { ImpactResult, LEVEL, Role, SafetyNode } from '../engine/model';
 import { ROLE_LABEL, Signature } from '../engine/signoffs';
+import { testState, unproven } from '../engine/evidence';
 
 import type { Snapshot } from '../engine/assessment';
 
@@ -14,6 +15,8 @@ export interface PanelData {
   result: ImpactResult;
   signatures: Signature[];
   verdicts: Record<string, { verdict: Verdict; by: string; at: string }>;
+  accepted?: Record<string, { by: string; at: string }>;   // tests whose missing or stale result someone accepted, to be re-run before release
+  warning?: string;                 // the action worked, but something after it did not
   source: 'teamwork-graph' | 'jira';
   sourceNote?: string;              // e.g. why the Teamwork Graph was not used
   decisionsReadable: boolean;       // false: Confluence could not be read → approval blocked
@@ -53,6 +56,9 @@ export function requiredRoles(d: PanelData): Role[] {
   return roles;
 }
 
+/** Tests whose result is missing or out of date and that nobody has accepted yet. */
+export const openTests = (d: PanelData): SafetyNode[] => unproven(d.result.reverify, d.result.evidence).filter((t) => !d.accepted?.[t.key]);
+
 export interface Gate { canApprove: boolean; missingRoles: Role[]; reasons: string[] }
 
 /** The approval gate. People approve; nothing here signs or approves on anyone's behalf. */
@@ -67,11 +73,11 @@ export function gate(d: PanelData): Gate {
   if (!d.decisionsReadable) reasons.push('Past decisions could not be checked.');
   const unreviewed = d.result.decisions.filter((x) => !d.verdicts[x.id]);
   if (unreviewed.length) reasons.push(`Mark ${unreviewed.map((x) => x.title.split(' ')[0]).join(', ')} as a conflict or not.`);
-  const ev = d.result.evidence ?? {};
-  const failed = d.result.reverify.filter((t) => ev[t.key]?.state === 'FAILED').map((t) => t.key);
-  const unavailable = d.result.reverify.filter((t) => ev[t.key]?.state === 'UNAVAILABLE').map((t) => t.key);
-  if (failed.length) reasons.push(`Latest external result failed for ${failed.join(', ')}.`);
+  const inState = (s: string) => d.result.reverify.filter((t) => testState(t, d.result.evidence).state === s).map((t) => t.key);
+  const failed = inState('FAILED'), unavailable = inState('UNAVAILABLE'), open = openTests(d).map((t) => t.key);
+  if (failed.length) reasons.push(`Latest ${d.result.evidence ? 'external ' : ''}result failed for ${failed.join(', ')}.`);
   if (unavailable.length) reasons.push(`Test evidence for ${unavailable.join(', ')} could not be read, so Redline can't rule out a failure.`);
+  if (open.length) reasons.push(`${open.join(', ')} ${open.length === 1 ? 'has' : 'have'} no passing result that counts. Re-run, or accept that ${open.length === 1 ? 'it is' : 'they are'} re-run before release.`);
   const untested = [...new Set(d.result.gaps.filter((g) => g.type === 'unverified').map((g) => g.key))];
   if (untested.length) reasons.push(`No test verifies ${untested.join(', ')}. Link a test (or add one) before approving.`);
   const bad = d.result.gaps.filter((g) => g.type === 'unresolved' || g.type === 'structure');

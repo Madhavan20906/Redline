@@ -10,7 +10,8 @@ import { buildPanel, policyFor } from '../service';
 import type { Deps } from '../service';
 import { signoffRows } from '../panel/view';
 import { ROLE_LABEL } from '../engine/signoffs';
-import { list } from '../report/text';
+import { testState } from '../engine/evidence';
+import { decisionRef, list } from '../report/text';
 import { issueKeyOf, projectKeyOf } from './actions';
 import type { ActionPayload } from './actions';
 
@@ -47,6 +48,9 @@ export async function explainApproval(d: Deps, p: ActionPayload): Promise<string
   const panel = await buildPanel(d, key, s);
   const trail = await d.store.audit(key);
   const chainCheck = verifyChain(trail);
+  // Older entries name a decision by its page id; people know it by its ref.
+  const refs = new Map([...panel.result.decisions, ...(panel.result.history ?? [])].map((x) => [x.id, decisionRef(x.title)]));
+  const detail = (e: { detail?: string }) => (e.detail ?? '').replace(/^[^:]+/, (id) => refs.get(id) ?? id);
   if (!s.approval) {
     return [`${key} has not been approved in Redline.`, trail.length ? `Recorded so far: ${trail.map((e) => `${e.action}${e.role ? ` (${ROLE_LABEL[e.role].toLowerCase()})` : ''} by ${e.name} on ${e.at.slice(0, 10)}`).join('; ')}.` : 'No sign-offs or verdicts recorded.'].join('\n');
   }
@@ -55,7 +59,9 @@ export async function explainApproval(d: Deps, p: ActionPayload): Promise<string
   const signed = trail.filter((e) => e.action === 'sign' && e.assessment === a.assessment);
   out.push(`Why: ${signed.length ? signed.map((e) => `${ROLE_LABEL[e.role!]} signed by ${e.name} on ${e.at.slice(0, 10)}`).join('; ') : 'no sign-offs against that assessment are in the trail'}.`);
   const verdicts = trail.filter((e) => e.action === 'verdict');
-  if (verdicts.length) out.push(`Decision verdicts: ${verdicts.map((e) => `${e.detail} by ${e.name}`).join('; ')}.`);
+  if (verdicts.length) out.push(`Decision verdicts: ${verdicts.map((e) => `${detail(e)} by ${e.name}`).join('; ')}.`);
+  const reruns = trail.filter((e) => e.action === 'accept-rerun' && e.assessment === a.assessment);
+  if (reruns.length) out.push(`Accepted without a current test result, to be re-run before release: ${reruns.map((e) => `${e.detail} by ${e.name}`).join('; ')}.`);
   if (a.snapshot) out.push(`It covered: ASIL ${a.snapshot.asil}; goals ${list(a.snapshot.goals) || 'none'}; hazards ${list(a.snapshot.hazards) || 'none'}; requirements ${list(a.snapshot.affected) || 'none'}; tests ${list(a.snapshot.tests) || 'none'}; decisions ${a.snapshot.decisions.length}; sign-offs ${a.snapshot.roles.map((r) => ROLE_LABEL[r as keyof typeof ROLE_LABEL]).join(', ')}.`);
   const now = panel.assessment!;
   if (a.assessment === now.id) out.push('Since then: the safety case gives the same assessment today, so the approval still counts.');
@@ -66,9 +72,11 @@ export async function explainApproval(d: Deps, p: ActionPayload): Promise<string
   }
   if (d.changelog && a.snapshot) {
     const items = [...new Set([key, ...a.snapshot.goals, ...a.snapshot.affected, ...a.snapshot.tests])].slice(0, 20);
-    const edits = (await Promise.all(items.map(async (k) => (await d.changelog!(k).catch(() => [])).filter((c) => c.at > a.at).map((c) => ({ ...c, key: k }))))).flat()
+    const unread: string[] = [];
+    const edits = (await Promise.all(items.map(async (k) => (await d.changelog!(k).catch(() => { unread.push(k); return []; })).filter((c) => c.at > a.at).map((c) => ({ ...c, key: k }))))).flat()
       .sort((x, y) => x.at.localeCompare(y.at));
-    out.push(edits.length ? `Jira edits to these items after the approval:\n${edits.slice(0, 15).map((c) => `- ${c.at.slice(0, 10)} ${c.key} ${c.field}: ${c.from ?? '∅'} → ${c.to ?? '∅'} (${c.author})`).join('\n')}${edits.length > 15 ? `\n- …and ${edits.length - 15} more.` : ''}` : 'Jira history: no edits to the approved items since the approval.');
+    out.push(edits.length ? `Jira edits to these items after the approval:\n${edits.slice(0, 15).map((c) => `- ${c.at.slice(0, 10)} ${c.key} ${c.field}: ${c.from ?? '∅'} → ${c.to ?? '∅'} (${c.author})`).join('\n')}${edits.length > 15 ? `\n- …and ${edits.length - 15} more.` : ''}` : unread.length ? 'Jira history: no edits found in the items that could be read.' : 'Jira history: no edits to the approved items since the approval.');
+    if (unread.length) out.push(`Jira history could not be read for ${list(unread.sort())}, so edits there may be missing from this answer.`);
   }
   out.push(`Audit trail: ${trail.length} entries; ${chainCheck.ok ? `hash chain intact (${chainCheck.checked} chained${chainCheck.unchained ? `, ${chainCheck.unchained} written before chaining` : ''})` : `HASH CHAIN BROKEN: ${chainCheck.problems.join(' ')}`}.`);
   if (panel.review?.reportUrl) out.push(`Impact report: ${panel.review.reportUrl}`);
@@ -93,6 +101,7 @@ export async function safetyCaseMetrics(d: Deps, p: ActionPayload): Promise<stri
 
 export async function firewallLog(d: Deps, p: ActionPayload): Promise<string> {
   const project = projectKeyOf(p);
+  await d.writer.requireProject(project);
   const log = (await d.store.firewall(project)).slice(-20).reverse();
   if (!log.length) return `No coding-agent requests recorded for ${project} yet.`;
   return [`Last ${log.length} coding-agent requests for ${project} (newest first):`,
@@ -115,7 +124,7 @@ export async function buildEvidencePackage(d: Deps, key: string) {
     impact: { relevance: r.relevance, asil: r.highestAsil ?? null, start: r.start.map((n) => n.key),
       hazards: r.hazards.map((n) => ({ key: n.key, summary: n.summary })), goals: r.goals.map((n) => ({ key: n.key, summary: n.summary, asil: n.asil ?? null })),
       requirements: r.affected.map((n) => ({ key: n.key, summary: n.summary, files: n.files ?? [] })),
-      tests: r.reverify.map((t) => ({ key: t.key, summary: t.summary, evidence: r.evidence?.[t.key] ?? null, lastResult: t.lastResult ?? null })),
+      tests: r.reverify.map((t) => ({ key: t.key, summary: t.summary, evidence: testState(t, r.evidence), accepted: panel.accepted?.[t.key] ?? null, lastResult: t.lastResult ?? null })),
       gaps: r.gaps, links: r.links ?? [], truncated: r.truncated, visited: r.visitedCount, computedAt: r.computedAt },
     decisions: r.decisions.map((x) => ({ ref: x.title.split(' ')[0], title: x.title, priority: x.priority ?? null, reason: x.reason ?? null, verdict: panel.verdicts[x.id] ?? null, url: x.url ?? null })),
     signoffs: signoffRows(panel).map((x) => ({ role: x.role, label: x.label, signed: x.signed ? { by: x.signed.by, at: x.signed.at } : null })),

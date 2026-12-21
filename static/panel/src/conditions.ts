@@ -1,7 +1,8 @@
 // What the gate meter draws: one segment per condition gate() checks, read from the same fields.
 // Display only. The Approve button still asks gate() itself; test/panel-conditions.test.ts keeps the two in step.
 import type { PanelData } from '../../../src/panel/view';
-import { requiredRoles } from '../../../src/panel/view';
+import { openTests, requiredRoles } from '../../../src/panel/view';
+import { testState, unproven } from '../../../src/engine/evidence';
 
 /** pending: waiting on people. bad: the evidence or the data is broken. warn: met, but with something a reader must notice. */
 export type SegState = 'met' | 'warn' | 'pending' | 'bad';
@@ -15,10 +16,11 @@ export function conditions(d: PanelData): Condition[] {
   const roles = requiredRoles(d);
   const signed = roles.filter((role) => d.signatures.some((s) => s.role === role)).length;
   const reviewed = r.decisions.filter((x) => d.verdicts[x.id]).length;
-  const ev = r.evidence ?? {};
-  const failed = r.reverify.filter((t) => ev[t.key]?.state === 'FAILED').length;
-  const unread = r.reverify.filter((t) => ev[t.key]?.state === 'UNAVAILABLE').length;
+  const failed = r.reverify.filter((t) => testState(t, r.evidence).state === 'FAILED').length;
+  const unread = r.reverify.filter((t) => testState(t, r.evidence).state === 'UNAVAILABLE').length;
   const badEv = failed + unread;
+  const weak = unproven(r.reverify, r.evidence).length, open = openTests(d).length;
+  const noGoal = r.gaps.some((g) => g.type === 'no-goal');
   const conflicts = r.decisions.filter((x) => d.verdicts[x.id]?.verdict === 'conflict').length;
   const badTrace = new Set(r.gaps.filter((g) => g.type === 'unverified' || g.type === 'unresolved' || g.type === 'structure').map((g) => g.key)).size;
   const signMet = d.roleMap !== null && signed === roles.length;
@@ -32,9 +34,9 @@ export function conditions(d: PanelData): Condition[] {
       ticks: d.decisionsReadable && r.decisions.length ? { done: reviewed, total: r.decisions.length } : undefined,
       value: !d.decisionsReadable ? 'unreadable' : !r.decisions.length ? 'none linked' : !decMet ? `${reviewed} of ${r.decisions.length} marked`
         : conflicts ? `${conflicts} conflict${conflicts === 1 ? '' : 's'} confirmed` : 'no conflicts' },
-    { id: 'evidence', label: 'Test evidence', target: 'sec-tests', met: badEv === 0, state: badEv ? 'bad' : 'met',
-      value: badEv ? [failed && `${failed} failed`, unread && `${unread} unreadable`].filter(Boolean).join(', ') : r.reverify.length ? 'no failures' : 'no tests below' },
-    { id: 'trace', label: 'Traceability', target: 'sec-gaps', met: badTrace === 0, state: badTrace ? 'bad' : 'met',
-      value: badTrace ? `${badTrace} item${badTrace === 1 ? '' : 's'} to fix` : 'complete' },
+    { id: 'evidence', label: 'Test evidence', target: 'sec-tests', met: !badEv && !open, state: badEv ? 'bad' : open ? 'pending' : weak ? 'warn' : 'met',
+      value: badEv ? [failed && `${failed} failed`, unread && `${unread} unreadable`].filter(Boolean).join(', ') : open ? `${open} not current` : weak ? `${weak} to re-run` : r.reverify.length ? 'all passed' : 'no tests below' },
+    { id: 'trace', label: 'Traceability', target: 'sec-gaps', met: badTrace === 0, state: badTrace ? 'bad' : noGoal ? 'warn' : 'met',
+      value: badTrace ? `${badTrace} item${badTrace === 1 ? '' : 's'} to fix` : noGoal ? 'no safety goal' : 'complete' },
   ];
 }

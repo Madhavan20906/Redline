@@ -18,10 +18,10 @@ export interface SafetyPolicy {
 }
 
 export const DEFAULT_POLICY: SafetyPolicy = {
-  id: 'redline-default', version: 2, name: 'Redline default (example)', matrix: DEFAULT_MATRIX, separateRoles: true,
+  id: 'redline-default', version: 3, name: 'Redline default (example)', matrix: DEFAULT_MATRIX, separateRoles: true,
   independent: ['safety-engineer', 'safety-manager'],
   mapMaxAgeDays: 180, mapMaxCommitsBehind: 200,
-  note: 'Example defaults, not an ISO 26262 requirement: owner signs everything, a safety engineer from ASIL A, a safety manager from ASIL C. Each role needs a different person; the change author and assignee may not sign as safety engineer or safety manager.',
+  note: 'Example defaults, not an ISO 26262 requirement: owner signs everything, a safety engineer from ASIL A, a safety manager from ASIL C, and all three when the ASIL is unknown. Each role needs a different person; the change author and assignee may not sign as safety engineer or safety manager.',
 };
 
 /** Set only by "Load the sample safety project", so one person can walk through the demo; shown on every report. */

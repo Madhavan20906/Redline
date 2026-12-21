@@ -77,3 +77,11 @@ test('the sample record tables parse with the production parser', () => {
   }
   expect(sampleDecision(SAMPLE_DECISIONS.find((d) => d.ref === 'D-1')!).record?.constraint).toEqual({ parameter: 'charge_cutoff_voltage', max: 4.2, unit: 'V' });
 });
+
+test('a draft replaces nothing, and two decisions that claim to replace each other both stay in view', () => {
+  const old = dec({ 'Decision id': 'D-8', Status: 'accepted', Scope: 'TSR-1' }, { title: 'D-8 Old' });
+  const draft = dec({ ...CUTOFF, Status: 'proposed', Supersedes: 'D-8' });
+  expect(triage([old, draft], []).decisions.map((d) => d.title)).toContain('D-8 Old');
+  const a = dec({ ...CUTOFF, Supersedes: 'D-8' }), b = dec({ 'Decision id': 'D-8', Status: 'accepted', Scope: 'TSR-1', Supersedes: 'D-9' }, { title: 'D-8 Old' });
+  expect(triage([a, b], [])).toMatchObject({ history: [], decisions: [expect.anything(), expect.anything()] });
+});

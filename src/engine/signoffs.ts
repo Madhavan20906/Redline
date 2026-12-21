@@ -7,8 +7,9 @@ export const DEFAULT_MATRIX: ApprovalMatrix = {
   B: ['owner', 'safety-engineer'],
   C: ['owner', 'safety-engineer', 'safety-manager'],
   D: ['owner', 'safety-engineer', 'safety-manager'],
-  // No path to a goal: a human must judge relevance, so a safety engineer signs too.
-  unknown: ['owner', 'safety-engineer'],
+  // No path to a goal: the level could be anything up to D, so it needs every sign-off D needs. Cutting a link
+  // must never make a change easier to approve.
+  unknown: ['owner', 'safety-engineer', 'safety-manager'],
 };
 
 export const ROLE_LABEL: Record<Role, string> = {

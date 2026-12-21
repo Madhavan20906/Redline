@@ -87,3 +87,9 @@ test('a caller that cannot read sign-offs (Redline Reviewer) states what is need
   expect(t).toContain('The Redline panel shows who has signed and whether it is approved.');
   expect(t).not.toMatch(/blocked until|Approved by|All signed/);
 });
+
+test('headline counts the sign-offs still missing, then names what else blocks', async () => {
+  const sig = (role: 'owner' | 'safety-engineer' | 'safety-manager') => ({ role, by: 'x', at: '' });
+  expect(plainText(await data({ changeKey: 'CR-1' }, { signatures: [sig('owner'), sig('safety-engineer')] }))).toContain('approval blocked until 1 more sign-off.');
+  expect(plainText(await data({ changeKey: 'CR-1' }, { signatures: [sig('owner'), sig('safety-engineer'), sig('safety-manager')] }))).toMatch(/approval blocked\. Mark D-1/);
+});

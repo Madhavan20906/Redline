@@ -172,15 +172,16 @@ flowchart LR
    checked. A page with a structured record (parameter, limit, unit) is compared with the change's stated
    value, so a break is HIGH priority. A page that only mentions the item is a suggestion. Either way, a
    person confirms or dismisses it.
-4. **Match tests to results.** JUnit XML from CI and an ALM export, with their age. Stale or failed results
-   are flagged.
+4. **Match tests to results.** JUnit XML from CI and an ALM export, with their age. A failed result blocks
+   approval. A missing or out-of-date one blocks it until someone in a required role accepts, by name, that the
+   test is re-run before release.
 5. **Flag gaps.** A requirement with no path to a safety goal, or no test beneath it. An unrated goal. An
    invalid ASIL decomposition. Contradictory data.
-6. **Fingerprint the review.** Every review gets an **assessment id** over everything that decided it: inputs,
-   policy, roles, evidence, the attached patch. Signatures and approval are bound to that id. Change anything
+6. **Fingerprint the review.** Every review gets an **assessment id** over everything that decided it: the text of
+   each item, links, policy, roles, evidence, the attached patch. Signatures and approval are bound to that id. Change anything
    and they stop counting, and the panel names whose sign-off was voided.
-7. **Fail closed.** Unreadable Confluence or evidence blocks approval. A walk cut short at 500 items says so,
-   and adds a safety-manager sign-off.
+7. **Fail closed.** Unreadable Confluence or evidence blocks approval. A walk cut short at 500 items, or an
+   unknown ASIL, needs all three roles. Nobody can sign a review that contains items hidden from them.
 
 **Separation of duties.** The default policy maps roles to Jira groups, needs a different person per role,
 and excludes the change author and assignee from the safety roles. The sample project uses a clearly labelled
@@ -240,11 +241,11 @@ flowchart TB
   Worker and the tests, which is why every surface agrees.
 - **The UI is never trusted.** The panel is a view. `service.ts` re-checks every gate rule before it records
   a sign-off or an approval.
-- **One installation, shared storage.** Redline installs once for Jira (required) and Confluence (optional),
-  so the panel, the Rovo agent and the MCP tools share one store. An agent's proposal and its firewall answers
+- **One installation, shared storage.** Redline installs once for Jira and Confluence, and needs both: past
+  decisions live in Confluence, and approval stays blocked while they can't be read. So the panel, the Rovo agent and the MCP tools share one store. An agent's proposal and its firewall answers
   show up on the change a person signs.
-- **Stores keys, not content.** KVS holds issue and account keys, verdicts, signatures and hashes. It keeps
-  no copies of Jira content.
+- **Stores keys, not Jira content.** KVS holds issue and account keys, names of signers, verdicts, signatures and
+  hashes. The one text it keeps is the diff a coding agent proposes, because people sign exactly that diff.
 
 <details>
 <summary><b>Module map</b> (click to expand)</summary>
@@ -284,13 +285,14 @@ A safety tool has to show its work. This is what backs Redline's answers, all re
 
 | Check | Result |
 |---|---|
-| **Test suite** | **300 tests in 22 suites**, all passing in CI on every push. Coverage of the engine, reports and view model: **95.6% statements, 84.4% branches**, with thresholds enforced. |
+| **Test suite** | **398 tests in 24 suites**, run in CI on every push. Coverage of every file the tests load: **93.1% statements, 82.0% branches**, with thresholds enforced. Not loaded, so not counted: the Forge wiring in `src/index.ts` and `src/atlassian.ts`, and the React panel, which is checked in a browser. |
 | **Independent oracle** | **450 of 450** reviews on generated safety cases (60 to 1,500 items, with cycles, orphans and skip-level links) match a separately written implementation. Engine time is under 0.5 ms per review, in memory. |
 | **Every single-link break** | The sample's 13 links are deleted one at a time: **14 of 14** cases (13 broken, plus the intact one) match the oracle exactly. |
 | **Invariants under adversarial input** | 40 hostile graphs (cycles, self-links, dangling links, unrated goals, contradictory data). Every review terminates, reports broken traceability, blocks when it should, and replays to the same assessment id. What-if equals editing an independent copy. |
-| **Mutation testing** | `scripts/mutate.mjs` injects **24 deliberate bugs** into the safety logic. The suite catches **24 of 24**. |
+| **Mutation testing** | `scripts/mutate.mjs` injects **32 deliberate bugs** into the safety logic. The suite catches **32 of 32**. |
 
-**Verified live on the production app** (20 Dec 2026, one Jira + Confluence installation):
+**Verified live on the production app** (20 Dec 2026, version 4.24.0, one Jira + Confluence installation). Later
+versions hash more of each review, so approvals given on 4.24.0, BS-22 included, need signing again:
 
 | Flow | Observed |
 |---|---|
@@ -333,14 +335,15 @@ The full judge path, with the exact values to expect at each step, is in **[TEST
 
 1. **Install** Redline in Jira, then connect it to Confluence. It's one installation for both:
    **[install Redline](https://developer.atlassian.com/console/install/9a7ea354-1082-49ae-a844-01643cbc58d4?signature=AYABeJo4CcJzUR4ClYMGWTNbOEYAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBwBpMqjdQTprSv9czNf7RmgAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDMYHcQq6IgJGd3x4qAIBEIA7An5hhNsV0Vml1kQJ09g1Boyn96K9FUNGLUrXcKkvyPHE1MsEa2AkIP5feovwa3kqHI0ovuIpqmKS1AQAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEz2tgnViaNQ9p77KBk%2BsBNAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMDe90hy48Wa5dvYqtAgEQgDsp5nooMJBu8zPRUXi09swL7jBvZdEhR%2Bz0iSOKEmSjsM9bPRJ3vkMv1kmslP%2BT%2BvAEW%2FrICsBKB7TASAAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAQxnCkdwfR8EwTdGPy62vyYAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAzGE3YxQqznv%2BjTdl8CARCAO4Df3RChdg8KEIsR4aOKmlXAE5DQa44%2FTI1inXgiw4fnFe52lXUvVuzIqoHYXdNMr3g60Yk3Y9Qidv9NAgAAAAAMAAAQAAAAAAAAAAAAAAAAALwNjGdnYZ1vzQDXEs9QrnX%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADK1aNzBS89IYfdQ1GzQ8UrPnwWb7%2BCW%2BhElV3Z8D8NQVIffrDDDn%2FIaJfUdrlv7ySduMLEVf7LZiIzBFv0L5ntbTT0%3D&product=jira&product=confluence)**. Open any work item → apps button → **Redline** → **Allow access** →
-   **Load the sample safety project** (16 invented work items, 3 decision pages).
+   **Load the sample safety project** (16 invented work items, 4 decision pages).
 2. **Open** *Raise charge cutoff to 4.25 V*. The verdict strip reads **Blocked**, ASIL C, with a gate meter of
    four conditions running up to the red line. The graph replays the walk from the change up to the hazard
    (**Replay walk** to see it again; select a node to focus its chain). D-1's card shows 4.25 V past its 4.2 V line.
 3. **What if.** Drag the slider back under the red line: the engine re-walks a copy and D-1 drops from high to
    low priority. Nothing is written to Jira. Try the chips too (*Remove …*, *Cut … from …*) and watch items
    drop out of the graph.
-4. **Sign.** Mark D-1 and sign each role. The meter fills, and the lock opens only when the server gate allows it.
+4. **Sign.** Mark D-1, accept that T-2 is re-run before release (its last result is over a year old), and sign each
+   role. The meter fills, and the lock opens only when the server gate allows it.
 5. **Ask Rovo** → Redline → *"Is this ready for release?"* or *"Why was this approved, and what changed since?"*
 6. **Assign** the change to **Redline Reviewer**. The review lands on it within a minute.
 7. **Run as agent.** Jira settings → Apps → **Redline settings** → **Run as agent** → **Run the preset**. The
@@ -379,13 +382,13 @@ Redline/
 │   ├── report/         comment, Confluence report, plain text
 │   ├── seed/           the invented sample safety case and a seeded random generator
 │   ├── service.ts      panel actions, server-side gate
-│   └── store.ts        Forge KVS: keys and hashes, never copies of Jira content
+│   └── store.ts        Forge KVS: keys, hashes and proposed diffs, no other Jira content
 ├── static/panel/       React panel and admin page (Atlassian design tokens, light and dark)
 ├── remote-agent/       Cloudflare Worker for the Reviewer
 ├── skills/             Rovo skills: impact investigation, safety-case audit, release readiness
 ├── sample-repo/        invented BMS firmware, trace map, diffs, evidence register, Claude Code hook
 ├── scripts/            offline evidence verifier, mutation testing
-├── test/               22 suites: unit, oracle, invariants, binding, service, UI conditions
+├── test/               24 suites: unit, oracle, invariants, binding, service, UI conditions
 └── docs/               evidence, mutation report, case study, verification log
 ```
 
@@ -402,10 +405,10 @@ with Jira, Confluence and Rovo.
 ```sh
 npm ci && npm --prefix static/panel ci
 
-npm test                    # 300 tests with coverage (thresholds enforced)
+npm test                    # 398 tests with coverage (thresholds enforced)
 npm run typecheck           # backend; the panel: npx tsc -p static/panel
 npm run evidence            # oracle + invariants summary → docs/EVIDENCE.md
-node scripts/mutate.mjs     # 24 injected bugs → docs/MUTATION.md
+node scripts/mutate.mjs     # 32 injected bugs → docs/MUTATION.md
 
 npm run deploy              # builds the panel, then forge deploy
 forge install --site <your-site>.atlassian.net --product jira
@@ -429,10 +432,11 @@ scheduled workflow checks the Reviewer Worker's `/health` endpoint.
 - **Server-side gate.** Every sign-off and approval is re-checked in the Forge function. The UI is never trusted.
 - **Runs as the user.** Jira and Confluence calls use the signed-in user's permissions, so Redline sees only
   what they can see.
-- **Minimal egress.** The only external fetch is `raw.githubusercontent.com`, for public evidence registers.
+- **Minimal egress.** The only external fetch is `raw.githubusercontent.com`, for public evidence registers and
+  CI/ALM result files.
   The Reviewer Worker accepts only calls carrying a valid Forge invocation token.
-- **No secrets, no content copies.** No bearer tokens are logged. Storage holds keys, verdicts, signatures and
-  hashes, per installation, so no data crosses tenants.
+- **No secrets, no Jira content copies.** No bearer tokens are logged. Storage holds keys, signer names, verdicts,
+  signatures, hashes and the diffs coding agents propose, per installation, so no data crosses tenants.
 - **Tamper-evident.** The audit trail is hash-chained, and exported evidence is sealed with SHA-256 and
   verifiable offline.
 
@@ -453,6 +457,12 @@ The scopes are listed in [`manifest.yml`](manifest.yml), and each one that isn't
 - **The impact walk reads Jira and Confluence over REST.** The Teamwork Graph supplies evidence, read back
   during each review. It isn't the walk's source.
 - **Enforcement covers Redline's tools and the sample hook**, not edits that bypass both (see the agent loop).
+- **CI and ALM results have to be public files** on `raw.githubusercontent.com` for now. An admin sets them per
+  project in Redline settings.
+- **A test result is matched by test and date, not by diff.** Redline can't tell whether a run included the
+  proposed diff, and says so.
+- **Agent checks on files outside the safety case** are logged only when the trace map names a project to log
+  them under.
 - **The Redline Reviewer is stateless.** It reports what approval needs. The panel holds who has signed.
 - **External MCP is an Atlassian preview feature**, enabled by an admin per app.
 - **Marketplace:** Atlassian lists apps that span Jira and Confluence as paid apps only. The hackathon build
@@ -472,7 +482,7 @@ The scopes are listed in [`manifest.yml`](manifest.yml), and each one that isn't
 |---|---|
 | [TESTING.md](TESTING.md) | The judge path, step by step, with expected values |
 | [docs/EVIDENCE.md](docs/EVIDENCE.md) | Oracle agreement, link-break analysis, review cost, invariants |
-| [docs/MUTATION.md](docs/MUTATION.md) | The 24 injected bugs and the test that caught each one |
+| [docs/MUTATION.md](docs/MUTATION.md) | The 32 injected bugs and the test that caught each one |
 | [docs/FINAL_VERIFICATION.md](docs/FINAL_VERIFICATION.md) | What was verified live, how, and what wasn't |
 | [docs/CASE_STUDY_23V040.md](docs/CASE_STUDY_23V040.md) | A real recall, run through the engine, every claim labelled |
 | [DESIGN.md](DESIGN.md) · [PRODUCT.md](PRODUCT.md) | The panel's design system and product principles |

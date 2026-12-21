@@ -288,6 +288,13 @@ blockquote::before { content: open-quote; } blockquote::after { content: close-q
 .chip input { margin: 0; accent-color: var(--ds-background-brand-bold); }
 .chip-on { background: var(--ds-background-selected); border-color: var(--ds-border-selected); color: var(--ds-text-selected); }
 .chip:focus-within { outline: 2px solid var(--ds-border-focused); outline-offset: 2px; }
+.source { display: grid; grid-template-columns: 1fr 140px; gap: 8px 12px; align-items: end; padding: 12px; margin-bottom: 8px; border: 1px solid var(--ds-border); border-radius: 6px; }
+.source .field, .source-url { max-width: none; }
+.source-url { grid-column: 1 / -1; }
+.source .btn { justify-self: start; }
+.source input, .source select { min-height: 36px; }
+.find-row { display: flex; gap: 8px; }
+.legend { font: inherit; font-weight: 600; margin: 0; }
 .admin-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 
 .decision-reason { font-size: 14px; color: var(--ds-text-subtle); margin-top: 6px; }
@@ -491,6 +498,7 @@ blockquote::before { content: open-quote; } blockquote::after { content: close-q
 .hash-full > summary { cursor: pointer; color: var(--ds-text-subtle); margin-top: 4px; }
 .hash-full code { display: block; margin-top: 4px; overflow-wrap: anywhere; }
 
+.ev-accept { margin-top: 6px; align-self: flex-start; }
 .fw-log { margin: 8px 0 12px; }
 .fw-log ol { list-style: none; margin: 4px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--ds-border); display: grid; gap: 8px; }
 .fw-log li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 12px; line-height: 16px; color: var(--ds-text-subtle); }

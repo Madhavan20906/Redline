@@ -27,7 +27,7 @@ test('gate is enforced on the server: approve refused until signed and decision 
 test('sign and verdict reject bad input', async () => {
   const { d } = setup();
   await expect(svc.sign(d, 'CR-1', 'admin')).rejects.toThrow('Unknown sign-off role');
-  await expect(svc.sign(d, 'CR-2', 'safety-manager')).rejects.toThrow('not required');
+  await expect(svc.sign(d, 'TSR-2', 'safety-manager')).rejects.toThrow('not required');
   d.me = { accountId: 'acc-arjun', name: 'Arjun Mehta' };
   await svc.sign(d, 'CR-1', 'owner');
   await expect(svc.sign(d, 'CR-1', 'owner')).rejects.toThrow('already signed');
@@ -212,10 +212,12 @@ describe('assessments, invalidation and role separation', () => {
     expect(after.assessment!.id).not.toBe(id);
     expect(after.approval).toBeUndefined();
     expect(after.signatures).toEqual([]);
-    expect(after.invalidated).toMatchObject({ signatures: 3, approval: true, changes: ['New tests to re-run: T-9.'] });
+    expect(after.invalidated).toMatchObject({ signatures: 3, approval: true, changes: expect.arrayContaining(['New tests to re-run: T-9.']) });
     expect(after.invalidated!.voided!.map((v) => v.role).sort()).toEqual(['owner', 'safety-engineer', 'safety-manager']);
     await expect(svc.approve(d, 'CR-1')).rejects.toThrow(/Waiting for owner, safety engineer and safety manager/);
     await signAll(d, 'CR-1');                                            // re-signing against the new assessment works
+    await expect(svc.approve(d, 'CR-1')).rejects.toThrow(/T-9 has no passing result that counts/);
+    await svc.acceptRerun(d, 'CR-1', 'T-9');
     expect((await svc.approve(d, 'CR-1')).approval?.by).toBe('Lena Fischer');
   });
 
@@ -255,4 +257,91 @@ test('upgradeSample: adopts a sample an earlier install left behind, only on an 
   expect(r.upgraded).toBe(true);
   expect(db.get('sample')).toMatchObject({ projectKey: 'BS', changeKey: 'BS-17', loadedBy: 'acc-lena', version: 2, keys: { 'SW-1': 'BS-11', 'TSR-1': 'BS-9' } });
   expect(calls).toContain('describe BS-17');
+});
+
+describe('approval fails closed on what people did not see or could not have judged', () => {
+  const ready = async (d: Deps) => { await signAll(d, 'CR-1'); await svc.verdict(d, 'CR-1', 'D-1', 'conflict'); };
+
+  test('a stale or missing test needs a named person in a required role to accept the re-run; the acceptance is for that result only', async () => {
+    const { d } = setup();
+    const t2 = (await d.graph.node('T-2'))!;
+    t2.lastResult = undefined;
+    await ready(d);
+    await expect(svc.approve(d, 'CR-1')).rejects.toThrow(/T-2 has no passing result that counts/);
+    await expect(svc.acceptRerun(d, 'CR-1', 'T-1')).rejects.toThrow('no missing or out-of-date result');
+    d.me = { accountId: 'acc-guest', name: 'Guest' };
+    await expect(svc.acceptRerun(d, 'CR-1', 'T-2')).rejects.toThrow('Only someone mapped to one of the required sign-off roles');
+    d.me = { accountId: 'acc-lena', name: 'Lena Fischer' };
+    expect((await svc.acceptRerun(d, 'CR-1', 'T-2')).accepted).toMatchObject({ 'T-2': { by: 'Lena Fischer' } });
+    expect((await d.store.audit('CR-1')).at(-1)).toMatchObject({ action: 'accept-rerun', detail: 'T-2: MISSING' });
+    expect((await svc.approve(d, 'CR-1')).approval?.by).toBe('Lena Fischer');
+    t2.lastResult = 'failed';                                         // the accepted "missing" does not cover a failure
+    const now = await svc.buildPanel(d, 'CR-1');
+    expect(now.approval).toBeUndefined();
+    expect(now.accepted ?? {}).toEqual({});
+    await expect(svc.acceptRerun(d, 'CR-1', 'T-2')).rejects.toThrow('no missing or out-of-date result');
+  });
+
+  test('editing the text of a requirement voids the signatures; editing a decision voids its verdict', async () => {
+    const { d } = setup();
+    await ready(d);
+    const d1 = (await d.graph.decisionsFor(['TSR-1'])).find((x) => x.id === 'D-1')!;
+    d1.rev = 'edited';
+    expect((await svc.buildPanel(d, 'CR-1')).verdicts).toEqual({});
+    d1.rev = undefined;
+    await svc.approve(d, 'CR-1');
+    (await d.graph.node('SW-1'))!.summary = 'Cutoff at 4.30 V';
+    const after = await svc.buildPanel(d, 'CR-1');
+    expect(after.approval).toBeUndefined();
+    expect(after.invalidated?.changes.join(' ')).toContain('Edited: SW-1');
+  });
+
+  test('someone who cannot see the whole safety case can neither sign nor approve it', async () => {
+    const { d } = setup();
+    const { d: app } = setup();
+    d.appGraph = () => app.graph;
+    await ready(d);
+    (d.graph as MemoryGraph).remove('T-2');                           // hidden from this person
+    d.me = { accountId: 'acc-arjun', name: 'Arjun Mehta' };
+    await expect(svc.sign(d, 'CR-1', 'owner')).rejects.toThrow(/1 safety item you don't have permission to see|1 safety item/);
+  });
+
+  test('approval survives a failed comment or report and says so', async () => {
+    const { d } = setup();
+    await ready(d);
+    d.writer = { ...d.writer, comment: async () => { throw new Error('403'); } };
+    const p = await svc.approve(d, 'CR-1');
+    expect(p.approval?.by).toBe('Lena Fischer');
+    expect(p.warning).toContain('the comment was not posted');
+  });
+});
+
+test('the report continues from the page Confluence has now, and starts a new one when it was deleted', async () => {
+  const { d, calls, pages } = setup();
+  const first = (await svc.sendReview(d, 'CR-1')).review!;
+  const [title, page] = [...pages].find(([t]) => t.includes('CR-1'))!;
+  page.version = 7;                                                   // someone edited it by hand
+  await svc.sendReview(d, 'CR-1');
+  expect(calls).toContain(`update ${page.id} v8`);
+  pages.delete(title);
+  const again = (await svc.sendReview(d, 'CR-1')).review!;
+  expect(again.reportUrl).toBeTruthy();
+  expect(again.reportUrl).not.toBe(first.reportUrl);
+});
+
+test('a sample load that failed half-way carries on without duplicates', async () => {
+  const { d, calls } = setup();
+  let left = 5;
+  const create = d.writer.createIssue;
+  d.writer = { ...d.writer, createIssue: async (f) => { if (!left--) throw new Error('Jira is down'); return create(f); } };
+  await expect(svc.loadSample(d, 'CR-1', 'BMS')).rejects.toThrow('Jira is down');
+  expect(await d.store.sample()).toBeUndefined();
+  left = -1;
+  await svc.loadSample(d, 'CR-1', 'BMS');
+  const made = calls.filter((c) => c.startsWith('create '));
+  expect(made).toHaveLength(SAMPLE_ITEMS.length);
+  expect(new Set(made).size).toBe(made.length);
+  d.exists = async () => false;                                       // someone deleted the sample: it can be loaded again
+  await svc.loadSample(d, 'CR-1', 'BMS');
+  expect(calls.filter((c) => c.startsWith('create '))).toHaveLength(SAMPLE_ITEMS.length * 2);
 });

@@ -1,6 +1,6 @@
 # Redline privacy policy
 
-_Last updated: 20 December 2026_
+_Last updated: 21 December 2026_
 
 Redline is an Atlassian Forge app for Jira and Confluence, built for Codegeist 2026 and released as open source
 under the MIT License. This page explains what data it handles. It describes the code in this repository; you
@@ -16,11 +16,14 @@ installation, and no other site or installation can read it:
 | Work item, project and Confluence page keys | To link a review to the items it covers |
 | **Atlassian account IDs and display names** of people who sign off, mark decisions, approve, export evidence or run agent checks | To show who signed what, and to keep the audit trail |
 | Sign-offs, decision verdicts, approvals, timestamps | So the approval gate works |
+| **The diffs coding agents propose** with a change request, in full, and who sent them | People sign exactly that diff, and a later diff is compared with it |
+| CI and ALM result file addresses an admin enters | To read test results during a review |
 | Assessment ids, SHA-256 hashes of patches and evidence, a hash-chained audit trail | Tamper evidence |
 | Agent firewall entries: tool, decision, file paths, requirement keys | So people can see what coding agents tried |
 | Role-to-group mappings and the project's policy | So the right people sign at each ASIL |
 
-Redline **does not copy Jira or Confluence content** (descriptions, comments, page bodies) into its storage. It
+Redline **does not copy Jira or Confluence content** (descriptions, comments, page bodies) into its storage. A
+proposed diff can contain source code: it stays in your installation's storage and on the change request. It
 reads them when a review runs, with the signed-in user's permissions.
 
 ## Where data goes
@@ -30,8 +33,8 @@ reads them when a review runs, with the signed-in user's permissions.
   a Cloudflare Worker that checks Atlassian's signed invocation token, reads the work items it needs from your site
   and posts the review comment. **It stores nothing** and logs no content: only the method name, timing, environment type, the API
   host with the site id masked, and an error code if one occurred.
-- **GitHub.** The evidence connector fetches the public evidence register URL that an admin enters, from
-  `raw.githubusercontent.com`. Redline sends no site data there.
+- **GitHub.** Redline fetches the public evidence register and CI/ALM result files whose addresses an admin enters,
+  from `raw.githubusercontent.com`. Redline sends no site data there.
 
 Redline has no analytics, no tracking and no advertising, and it doesn't sell or share data with anyone.
 
