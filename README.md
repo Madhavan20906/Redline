@@ -291,7 +291,7 @@ A safety tool has to show its work. This is what backs Redline's answers, all re
 | **Invariants under adversarial input** | 40 hostile graphs (cycles, self-links, dangling links, unrated goals, contradictory data). Every review terminates, reports broken traceability, blocks when it should, and replays to the same assessment id. What-if equals editing an independent copy. |
 | **Mutation testing** | `scripts/mutate.mjs` injects **32 deliberate bugs** into the safety logic. The suite catches **32 of 32**. |
 
-**Verified live on the current version** (21 Dec 2026, version 4.26.0, one Jira + Confluence installation):
+**Verified live on the current version** (21 Dec 2026, version 4.26.0, one Jira + Confluence installation; 4.27.0 only corrects the wording of one Rovo skill):
 
 | Flow | Observed |
 |---|---|

@@ -22,11 +22,18 @@ Jira and Confluence). Sample project `BS`, invented data. Latest update: 21 Dec 
 
 | What | Version | How |
 | --- | --- | --- |
-| Forge app, production | **4.26.0** (21 Dec); before it 4.25.0 (21 Dec) and 4.24.0 (20 Dec) | `forge deploy -e production` |
+| Forge app, production | **4.27.0** (21 Dec), which only corrects the wording of one Rovo skill; before it 4.26.0 (21 Dec), 4.25.0 (21 Dec) and 4.24.0 (20 Dec) | `forge deploy -e production` |
 | Redline Reviewer Worker (Cloudflare) | git cfd34ff (21 Dec) | `wrangler deploy`; `GET /health` returns the deployed commit |
 
 `forge eligibility -e production` reports the app is not eligible for the Runs on Atlassian program: "App is using
 remote services" and "App is egressing data" (the Redline Reviewer Worker, and fetching CI/ALM and evidence files).
+
+## Verified on the live site, version 4.27.0 (21 Dec 2026)
+
+| Feature | What it showed |
+| --- | --- |
+| BS-17 panel | ASIL C, Blocked, "1 not current"; BS-14 "Passed", BS-15 "Out of date" |
+| Redline settings, test results | on a second site with an empty project: saved a JUnit source (policy version 3 → 4), reloaded the page and it was still there, then removed it (version 5) |
 
 ## Verified on the live site, version 4.26.0 (21 Dec 2026)
 
@@ -72,8 +79,8 @@ message (`src/remote/a2a.ts`, with a test).
 
 ## Not verified yet
 
-- **On 4.25.0 or later, live:** a new change request signed through to `APPROVED_PATCH`, accepting a re-run, and
-  saving test sources. They are covered by tests or the dev server, not by a live run.
+- **On 4.25.0 or later, live:** a new change request signed through to `APPROVED_PATCH`, and
+  accepting a re-run. They are covered by tests or the dev server, not by a live run.
 - **A fresh install on a second site** with Jira and Confluence, from the link to a loaded sample.
 - **Separation of duties with three real people:** the demo site has one human account, so the strict default
   policy is verified by tests; the sample project runs the labelled demo policy.
