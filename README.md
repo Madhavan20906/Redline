@@ -292,7 +292,8 @@ A safety tool has to show its work. This is what backs Redline's answers, all re
 | **Mutation testing** | `scripts/mutate.mjs` injects **32 deliberate bugs** into the safety logic. The suite catches **32 of 32**. |
 
 **Verified live on the production app** (20 Dec 2026, version 4.24.0, one Jira + Confluence installation). Later
-versions hash more of each review, so approvals given on 4.24.0, BS-22 included, need signing again:
+versions hash more of each review, so approvals given on 4.24.0, BS-22 included, no longer
+count. A patch proposed on 4.24.0 needs a new change request:
 
 | Flow | Observed |
 |---|---|

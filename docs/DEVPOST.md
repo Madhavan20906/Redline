@@ -251,7 +251,7 @@ mistaken for verification of it. Evidence is informational: it never moves the g
 - CI and ALM results have to be public files on `raw.githubusercontent.com` for now, and a result is matched by test
   and date: Redline can't tell whether a run included the proposed diff.
 - The BS-22 run was recorded on version 4.24.0. Later versions hash more of each review, so that approval no longer
-  counts and the change needs signing again.
+  counts and the patch needs a new change request.
 - External MCP is an Atlassian Preview feature and needs an admin to enable it per app install.
 - Redline is a decision aid, not a certified or qualified ISO 26262 tool.
 

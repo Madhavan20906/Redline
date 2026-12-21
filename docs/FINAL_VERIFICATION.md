@@ -1,34 +1,42 @@
 # Final verification
 
 What was actually run, where, and what it returned. Nothing here is inferred from a manifest entry.
-Site: the Forge demo site `one-atlas-v1t1p.atlassian.net` (production installs of Redline in Jira and
-Confluence). Sample project `BS`, invented data. Latest update: 20 Dec 2026.
+Site: the Forge demo site `one-atlas-v1t1p.atlassian.net` (one production install of Redline, connected to
+Jira and Confluence). Sample project `BS`, invented data. Latest update: 21 Dec 2026.
 
-## Local checks (20 Dec 2026)
+## Local checks (21 Dec 2026)
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Unit, integration, invariant and case-study tests | `npx jest --ci --runInBand --coverage` | 22 suites, 300 passed; 95.55% statements, 84.41% branches, 95.09% functions (re-run 20 Dec, after the Reviewer wording fix) |
+| Unit, integration, invariant and case-study tests | `npx jest --ci --runInBand --coverage` | 24 suites, 398 passed; 93.13% statements, 82.04% branches over every `src` file the tests load. `src/index.ts` and `src/atlassian.ts` (Forge wiring) are not loaded by the tests |
 | Type check (backend) | `npx tsc --noEmit -p .` | clean |
 | Type check (panel) | `npx tsc --noEmit -p static/panel` | clean |
 | Panel build | `npm --prefix static/panel run build` | built |
 | Oracle evidence | `npm run evidence` | 450 of 450 reviews match the independent oracle; 14 of 14 single-link breaks (EVIDENCE.md) |
-| Mutation testing | `node scripts/mutate.mjs` | first run 22 of 24 killed (patch fingerprint ignoring removed lines; invalid ASIL decomposition D → B+A); tests added; second run **24 of 24** (MUTATION.md) |
-| Claude Code guard hook | piped six PreToolUse events into `sample-repo/.claude/hooks/redline-guard.mjs` | Edit `src/charge/cutoff.c` → deny; Write absolute `src/soc/supervisor.c` → deny; `sed -i … cutoff.c` → deny; `git apply` → ask; Edit `src/ui/theme.c` and `cat cutoff.c` → no decision (allowed) |
+| Mutation testing | `node scripts/mutate.mjs` | **32 of 32** killed, each by a named failing test (MUTATION.md). Earlier runs found real gaps: removed lines and an invalid ASIL decomposition (20 Dec), and wrong hunk line counts (21 Dec); each got a test |
+| Claude Code guard hook | `test/guard.test.ts` runs the hook as Claude Code would | 59 cases pass: writes to traced files denied, reads allowed, unclear commands and edits to the hook or trace map ask a person |
 | Recall data | `GET https://api.nhtsa.gov/recalls/campaignNumber?campaignNumber=23V040000` | 2021 VW ID.4, 20,904 units, BMS/BECM software, loss of drive power, dealer software update (CASE_STUDY_23V040.md) |
-| Panel UI | Playwright, 1440×900 light and 390×844 dark | What if result (unlink, remove), admin checklist and Run as agent; no horizontal overflow at 390; console: favicon 404 and an Atlaskit feature-gate warning, both dev server only |
+| Panel UI | Playwright on the dev server: 17 states at 1440×900 and 390×844 light, 3 states dark | no horizontal overflow, no page errors; accepting a re-run, saving test sources and group search work against mock data |
 
 ## Deployed
 
 | What | Version | How |
 | --- | --- | --- |
-| Forge app, production | 4.13.0 (20 Dec); earlier 4.8.0 (19 Dec) | `forge deploy -e production` |
-| Redline Reviewer Worker (Cloudflare) | git c59a9cf | `wrangler deploy`; `GET /health` returns the deployed commit |
+| Forge app, production | 4.25.0 (21 Dec); 4.24.0 (20 Dec) | `forge deploy -e production` |
+| Redline Reviewer Worker (Cloudflare) | git 9818de4 (20 Dec) | `wrangler deploy`; `GET /health` returns the deployed commit |
 
-`forge eligibility -e production` reports 4.11.0 is not eligible for the Runs on Atlassian program: "App is using
+`forge eligibility -e production` reports the app is not eligible for the Runs on Atlassian program: "App is using
 remote services" and "App is egressing data" (the Redline Reviewer Worker, and fetching CI/ALM and evidence files).
 
-## Verified on the live site
+## Verified on the live site, version 4.25.0 (21 Dec 2026)
+
+| Feature | What it showed |
+| --- | --- |
+| BS-17 panel | ASIL C, Blocked; Test evidence "1 not current"; BS-14 passed, BS-15 stale with **Accept: re-run before release**; both Teamwork Graph records; policy "Sample project (demo) v3" |
+| BS-22 panel | the approval given on 4.24.0 no longer counts: Blocked, 0 of 3 sign-offs; the firewall history is kept |
+| Run as agent, preset | BLOCK, CHANGE_REQUEST_REQUIRED, ASIL C; the sample map's SW-1 resolved to BS-11; test states and evidence listed; 2871 ms |
+
+## Verified on the live site, version 4.24.0 and earlier (19 and 20 Dec 2026)
 
 | Feature | What was done | What it showed |
 | --- | --- | --- |
@@ -51,6 +59,9 @@ remote services" and "App is egressing data" (the Redline Reviewer Worker, and f
 
 ## Not verified yet
 
+- **On 4.25.0, live:** a new change request signed through to `APPROVED_PATCH`, accepting a re-run, saving test
+  sources, and Rovo chat. They are covered by tests or the dev server, not by a live run.
+- **A fresh install on a second site** with Jira and Confluence, from the link to a loaded sample.
 - **Separation of duties with three real people:** the demo site has one human account, so the strict default
   policy is verified by tests; the sample project runs the labelled demo policy.
 

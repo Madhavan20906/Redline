@@ -352,7 +352,7 @@ not the same as "verified". Planting bugs on purpose found gaps that a fully pas
   test run included the proposed diff.
 - Agent checks on files outside the safety case are logged only when the trace map names a project.
 - The BS-22 run shown here was recorded on version 4.24.0. Later versions hash more of each review, so that approval
-  no longer counts and BS-22 needs signing again: the rule above, applied to itself.
+  no longer counts and the patch needs a new change request: the rule above, applied to itself.
 - External MCP is an Atlassian preview feature, enabled by an admin per app.
 - **Redline is a decision aid for engineers. It is not certified or qualified as an ISO 26262 tool, and nothing
   here claims ISO 26262 compliance.**
