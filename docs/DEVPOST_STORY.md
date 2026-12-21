@@ -333,7 +333,7 @@ not the same as "verified". Planting bugs on purpose found gaps that a fully pas
    connect **both Jira and Confluence** (the sample writes its decision pages to Confluence). Open any work item →
    **Redline** → **Load the sample safety project**.
 2. Open *Raise charge cutoff to 4.25 V*: ASIL C, D-1 high-priority conflict, two tests, three sign-offs, Approve
-   locked. Drag **What if** under the red line. To approve it, mark D-1, accept the T-2 re-run and sign each role.
+   locked. Drag **What if** under the red line. To approve it, mark D-1, accept the re-run of the out-of-date test, and sign each role.
 3. **Ask Rovo** → Redline → *"Is this ready for release?"*
 4. **Assign** the change to **Redline Reviewer**.
 5. Jira settings → Apps → **Redline settings** → **Run as agent** → run the preset: **Block**, with the exact MCP

@@ -180,8 +180,8 @@ flowchart LR
 6. **Fingerprint the review.** Every review gets an **assessment id** over everything that decided it: the text of
    each item, links, policy, roles, evidence, the attached patch. Signatures and approval are bound to that id. Change anything
    and they stop counting, and the panel names whose sign-off was voided.
-7. **Fail closed.** Unreadable Confluence or evidence blocks approval. A walk cut short at 500 items, or an
-   unknown ASIL, needs all three roles. Nobody can sign a review that contains items hidden from them.
+7. **Fail closed.** Unreadable Confluence or evidence blocks approval. A walk cut short at 500 items
+   always needs the safety manager, and an unknown ASIL needs all three roles. Nobody can sign a review that contains items hidden from them.
 
 **Separation of duties.** The default policy maps roles to Jira groups, needs a different person per role,
 and excludes the change author and assignee from the safety roles. The sample project uses a clearly labelled
