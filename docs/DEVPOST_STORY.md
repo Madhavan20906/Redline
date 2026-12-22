@@ -356,6 +356,9 @@ not the same as "verified". Planting bugs on purpose found gaps that a fully pas
 - The BS-22 run shown here was recorded on version 4.24.0. Later versions hash more of each review, so that approval
   no longer counts and the patch needs a new change request: the rule above, applied to itself.
 - External MCP is an Atlassian preview feature, enabled by an admin per app.
+- Steps 3 and 4 of Try it (Rovo agent, Redline Reviewer) need Rovo turned on for the site.
+- Marking a decision has no role check. Each mark records who made it, and approval still needs every sign-off.
+- Redline uses a remote service (the Reviewer Worker), so it isn't eligible for Runs on Atlassian.
 - **Redline is a decision aid for engineers. It is not certified or qualified as an ISO 26262 tool, and nothing
   here claims ISO 26262 compliance.**
 
