@@ -329,9 +329,9 @@ not the same as "verified". Planting bugs on purpose found gaps that a fully pas
 
 ## Try it
 
-1. **Install Redline** from the [INSTALL.md](https://github.com/Madhavan20906/Redline/blob/main/INSTALL.md) link, and
-   connect **both Jira and Confluence** (the sample writes its decision pages to Confluence). Open any work item →
-   **Redline** → **Load the sample safety project**.
+1. **Install Redline** from the [INSTALL.md](https://github.com/Madhavan20906/Redline/blob/main/INSTALL.md) link.
+   On the install screen, tick **Confluence**: it is off by default, and the sample needs it. Then open any work
+   item → **Redline** → **Load the sample safety project**.
 2. Open *Raise charge cutoff to 4.25 V*: ASIL C, D-1 high-priority conflict, two tests, three sign-offs, Approve
    locked. Drag **What if** under the red line. To approve it, mark D-1, accept the re-run of the out-of-date test, and sign each role.
 3. **Ask Rovo** → Redline → *"Is this ready for release?"*

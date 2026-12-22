@@ -60,7 +60,10 @@ export function writer(f: Fetchers) {
     async space(): Promise<{ id: string; key: string }> {
       const find = async (q: URLSearchParams) =>
         (await ok<{ results: { id: string; key: string }[] }>(await f.requestConfluence(route`/wiki/api/v2/spaces?${q}`), 'Listing Confluence spaces')).results[0];
-      const existing = await find(new URLSearchParams({ keys: 'REDLINE' }));
+      // First Confluence call: if Confluence was not ticked at install, say how to fix it instead of a bare 403.
+      const existing = await find(new URLSearchParams({ keys: 'REDLINE' })).catch((e) => {
+        throw new Error(`Redline can't reach Confluence${e instanceof HttpError ? ` (${e.status})` : ''}. If Confluence isn't connected to Redline, open the install link again, tick Confluence and install. Otherwise, check that you can see Confluence spaces.`);
+      });
       if (existing) return existing;
       try {
         await ok(await f.requestConfluence(route`/wiki/rest/api/space`, post({ key: 'REDLINE', name: 'Redline Safety', description: { plain: { value: 'Safety decisions and Redline impact reports.', representation: 'plain' } } })), 'Creating the REDLINE space');

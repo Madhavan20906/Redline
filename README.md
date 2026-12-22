@@ -27,6 +27,11 @@ hazard it protects against, and shows who has to sign. Coding agents included.
 
 <br>
 
+> [!IMPORTANT]
+> **Installing Redline? Tick Confluence.** On Atlassian's install screen Confluence is **unticked by default**, and
+> Redline needs it: the sample writes its decision pages there. Missed it? Open the [install link](INSTALL.md)
+> again, tick Confluence and install. The Redline panel also tells you if Confluence isn't connected.
+
 > [!NOTE]
 > **The one rule Redline never breaks:** the gate is decided by a **deterministic graph walk**, not by a language
 > model. Rovo and coding agents only read the answer out. Nothing in Redline signs, approves or calls a change
