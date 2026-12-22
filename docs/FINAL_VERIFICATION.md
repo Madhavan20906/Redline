@@ -2,7 +2,7 @@
 
 What was actually run, where, and what it returned. Nothing here is inferred from a manifest entry.
 Site: the Forge demo site `one-atlas-v1t1p.atlassian.net` (one production install of Redline, connected to
-Jira and Confluence). Sample project `BS`, invented data. Latest update: 21 Dec 2026.
+Jira and Confluence). Sample project `BS`, invented data. Latest update: 22 Dec 2026.
 
 ## Local checks (21 Dec 2026)
 
@@ -22,11 +22,27 @@ Jira and Confluence). Sample project `BS`, invented data. Latest update: 21 Dec 
 
 | What | Version | How |
 | --- | --- | --- |
-| Forge app, production | **4.29.0** (21 Dec), which corrects one sentence on the settings page; before it 4.28.0 (21 Dec, faster sample load), 4.27.0 (21 Dec, wording of one Rovo skill), 4.26.0 (21 Dec), 4.25.0 (21 Dec) and 4.24.0 (20 Dec) | `forge deploy -e production` |
+| Forge app, production | **4.30.0** (22 Dec), which says how to fix it when Confluence isn't connected; before it 4.29.0 (21 Dec, one sentence on the settings page), 4.28.0 (21 Dec, faster sample load), 4.27.0 (21 Dec, wording of one Rovo skill), 4.26.0 (21 Dec), 4.25.0 (21 Dec) and 4.24.0 (20 Dec) | `forge deploy -e production` |
 | Redline Reviewer Worker (Cloudflare) | git cfd34ff (21 Dec) | `wrangler deploy`; `GET /health` returns the deployed commit |
 
 `forge eligibility -e production` reports the app is not eligible for the Runs on Atlassian program: "App is using
 remote services" and "App is egressing data" (the Redline Reviewer Worker, and fetching CI/ALM and evidence files).
+
+## Verified live, version 4.30.0 (22 Dec 2026), on a new site
+
+A new Jira + Confluence site, Redline installed from the INSTALL.md link.
+
+| Feature | What it showed |
+| --- | --- |
+| Install with Jira only (Confluence left unticked) | Load the sample stopped with: "Redline can't reach Confluence (403). If Confluence isn't connected to Redline, open the install link again, tick Confluence and install." No work items were created |
+| Following that message | Install link opened again, Confluence ticked: it joined the same installation; the sample then loaded 16 work items and the decision pages |
+| Review on KAN-18 | ASIL C, Blocked, D-1 high priority, 2 tests (KAN-17 stale), 0 of 3 sign-offs, Approve locked |
+| What if | cutoff dragged to 4.195 V: "Decision D-1: high → low priority", ASIL C unchanged |
+| Send to Redline review | comment, `impact-review` label and Confluence impact report |
+| Run as agent, preset | Block, CHANGE_REQUEST_REQUIRED, highest ASIL C, 2289 ms |
+| Sign-off and approval, by the site owner in the panel | "Approved by Madhavan in Redline after 3 sign-offs."; report updated to version 2, Approved |
+| Redline Rovo agent, on the demo site (Rovo is not active on the new site) | "Is BS-17 ready for release?": BLOCKED, with the missing sign-offs, D-1 and the stale test |
+| Production logs, last hour | one error: the intended Jira-only test above |
 
 ## Verified live, version 4.28.0 (21 Dec 2026), on a second site
 
