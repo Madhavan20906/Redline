@@ -128,10 +128,13 @@ message (`src/remote/a2a.ts`, with a test).
 - **Separation of duties with three real people:** the demo site has one human account, so the strict default
   policy is verified by tests; the sample project runs the labelled demo policy.
 
-## Known limit
+## Known limits
 
 When one diff matches work items in two projects, `check_patch` uses the first project's policy and test sources to
 describe the tests, so a test can read "passed" there and "stale" in its own panel. The diff is still not allowed: only an
 approved change request gives ALLOW, and approval uses the policy of the change's own project.
+
+Marking a decision (Confirm conflict / Not a conflict) has no role check: anyone who can open the work item can mark it.
+Each mark records who made it and when, and approval still needs every required sign-off.
 
 Redline is a review aid. None of this is an ISO 26262 certification or tool qualification.
